@@ -1,0 +1,4 @@
+items:
+  - id: inst-1
+    prompt: "Reply with exactly the word OK."
+    expected: ["OK"]

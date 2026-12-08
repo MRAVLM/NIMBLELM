@@ -1,0 +1,4 @@
+items:
+  - id: json-1
+    prompt: "Return a JSON object with key answer."
+    schema: {required: [answer]}

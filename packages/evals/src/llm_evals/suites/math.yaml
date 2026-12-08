@@ -1,0 +1,4 @@
+items:
+  - id: math-1
+    prompt: "What is 2+2?"
+    answer: 4
