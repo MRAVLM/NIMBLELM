@@ -1,0 +1,59 @@
+# Gateway configuration for NVIDIA CUDA / Windows & Linux GPU workstations.
+# Start whichever backends fit in VRAM (or pair CUDA :8080 + Vulkan :8081 / Ollama :11434).
+
+default_backend: qwen4-35b-moe
+
+backends:
+  qwen4-35b-moe:
+    label: Qwen4 35B-A3B · llama.cpp NVMe+GPU
+    engine: llamacpp
+    base_url: http://127.0.0.1:8084/v1
+    model: qwen4-35b-a3b
+    max_concurrency: 2
+    max_queue: 4
+    fallbacks: [qwen35-35b-moe, qwen35-9b, llamacpp-cuda]
+
+  llamacpp-cuda:
+    label: Qwen3.5 4B · llama.cpp CUDA
+    engine: llamacpp
+    base_url: http://127.0.0.1:8080/v1
+    model: qwen3.5-4b
+    max_concurrency: 8
+    max_queue: 16
+    fallbacks: [llamacpp-vulkan, ollama-cuda]
+
+  llamacpp-vulkan:
+    label: Qwen3.5 4B · llama.cpp Vulkan
+    engine: vulkan
+    base_url: http://127.0.0.1:8081/v1
+    model: qwen3.5-4b
+    max_concurrency: 4
+    max_queue: 8
+    fallbacks: [llamacpp-cuda]
+
+  qwen35-9b:
+    label: Qwen3.5 9B · llama.cpp CUDA
+    engine: llamacpp
+    base_url: http://127.0.0.1:8082/v1
+    model: qwen3.5-9b
+    max_concurrency: 4
+    max_queue: 8
+    fallbacks: [llamacpp-cuda]
+
+  qwen35-35b-moe:
+    label: Qwen3.5 35B-A3B · llama.cpp Hybrid
+    engine: llamacpp
+    base_url: http://127.0.0.1:8083/v1
+    model: qwen3.5-35b-a3b
+    max_concurrency: 2
+    max_queue: 4
+    fallbacks: [qwen35-9b, llamacpp-cuda]
+
+  ollama-cuda:
+    label: Qwen3.5 4B · Ollama CUDA
+    engine: ollama
+    base_url: http://127.0.0.1:11434/v1
+    model: qwen3.5:4b-q4_K_M
+    max_concurrency: 4
+    max_queue: 8
+    fallbacks: [llamacpp-cuda]
