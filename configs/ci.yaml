@@ -1,0 +1,12 @@
+engines:
+  llamacpp:
+    engine: llamacpp
+    base_url: http://127.0.0.1:8080/v1
+    model: qwen3-0.6b
+    max_concurrency: null
+    max_queue: 0
+    queue_timeout_s: 30.0
+    connect_timeout_s: 5.0
+    fallbacks: []
+
+default_backend: llamacpp
