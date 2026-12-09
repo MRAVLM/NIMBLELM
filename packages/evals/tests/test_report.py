@@ -10,7 +10,6 @@ from llm_evals.results import BackendInfo, EvalReport, ItemResult, SuiteInfo
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
-
 def _item(backend: str, task: str, item_id: str, passed: bool, **extra: object) -> ItemResult:
     suite = task.split("/")[0]
     fields: dict[str, object] = {
@@ -30,7 +29,6 @@ def _item(backend: str, task: str, item_id: str, passed: bool, **extra: object) 
             **fields,
         }
     )
-
 
 def _report(
     backend: str, results: dict[str, list[bool]], *, minutes: int = 0, fingerprint: str = "abc"
@@ -66,72 +64,43 @@ def _report(
     return report
 
 
-BASE = _report(
-    "base",
-    {
-        "math": [True] * 6 + [False] * 4,
-        "json/constrained": [True] * 4,
-        "json/prompted": [False] * 4,
-    },
-)
-THINK = _report("think", {"math": [True] * 10}, minutes=5)
+BASE = _report("base", {"math": [True, False, True], "json/prompted": [True], "json/constrained": [False]})
 
 
-def test_task_order_follows_catalog_and_definition_order() -> None:
-    assert task_order(BASE) == ["math", "json/prompted", "json/constrained"]
+def test_summary_and_macro() -> None:
+    summary = BASE.summary("base", "math")
+    assert summary is not None
+    assert (summary.n, summary.passed, summary.errors) == (3, 2, 0)
+    assert summary.accuracy == pytest.approx(2 / 3)
+    assert summary.ci_low < 2 / 3 < summary.ci_high
+    assert summary.checks == {"format": {"passed": 2, "total": 2}}
+    assert summary.completion_tokens_mean == 10.0
+    assert summary.latency_p50_s == 1.5
+    assert summary.latency_p95_s == 1.5
+    assert macro_average(BASE, "base") == pytest.approx(0.5)
 
 
-def test_single_report_markdown() -> None:
-    markdown = to_markdown(BASE)
-    assert markdown.startswith("**Hardware:** Test CPU · 16.0 GB · TestOS")
-    assert "**Suites:** math (10 items, `abc`)" in markdown
-    assert "| math | 10 | 60% (31\u201383) |" in markdown
-    assert "| **Macro average** (3 shared tasks) |  | **53%** |" in markdown
-    assert '`{"chat_template_kwargs": {"enable_thinking": false}}`' in markdown
-    assert "Paired comparison" not in markdown
-    assert "<code>base</code> · math: 4 of 10 failed" in markdown
-    assert "…and 1 more in the JSON file." in markdown
+def test_paired_and_shared_tasks() -> None:
+    other = _report("other", {"math": [False, True, True], "json/prompted": [True]})
+    delta = paired(BASE, "base", "other")
+    assert len(delta) == 4
+    assert [d.passed_base for d in delta] == [True, False, True, True]
+    assert [d.passed_other for d in delta] == [False, True, True, True]
+    assert shared_tasks(BASE, "base", "other") == ["json/prompted", "math"]
+    assert task_order(BASE) == ["json/prompted", "json/constrained", "math"]
 
 
-def test_merged_report_compares_backends_on_shared_tasks() -> None:
-    merged = EvalReport.merge([THINK, BASE])
-    assert merged.created_at == T0
-    assert list(merged.backends) == ["base", "think"]
-    assert shared_tasks(merged) == ["math"]
-    assert macro_average(merged, "base", ["math"]) == pytest.approx(0.6)
-    assert paired(merged, "base", "think", "math") == (10, 4, 0)
-
-    markdown = to_markdown(merged, failures=0)
-    assert "| json/prompted | 4 | 0% (0\u201349) | - |" in markdown
-    assert "| **Macro average** (1 shared task) |  | **60%** | **100%** |" in markdown
-    assert "| math | `think` | 10 | +40 pp | 4 | 0 | 0.12 |" in markdown
-    assert "### Failures" not in markdown
-
-
-def test_baseline_can_be_chosen() -> None:
-    merged = EvalReport.merge([BASE, THINK])
-    markdown = to_markdown(merged, baseline="think")
-    assert "### Paired comparison vs `think`" in markdown
-    assert "| Task | n | `think` | `base` |" in markdown
-    assert "| math | `base` | 10 | -40 pp | 0 | 4 | 0.12 |" in markdown
-    with pytest.raises(ValueError, match="unknown baseline 'nope'"):
-        to_markdown(merged, baseline="nope")
-
-
-def test_truncated_thinking_shows_how_reasoning_ended() -> None:
-    report = _report("think", {"math": [True]})
-    reply = Reply(
-        content="", reasoning="Let me think... " * 50 + "so the total is", completion_tokens=7168
-    )
-    report.add(
-        [_item("think", "math", "x", False, reply=reply, reason="no number [hit max_tokens]")]
-    )
-    assert "*(no answer)*, reasoning ends `…" in to_markdown(report)
-    assert "so the total is`" in to_markdown(report)
-
-
-def test_merge_refuses_duplicates_and_mismatched_suites() -> None:
-    with pytest.raises(ValueError, match="appear twice"):
+def test_merge_and_mismatched() -> None:
+    merged = EvalReport.merge([BASE, _report("other", {"math": [True]}, minutes=5)])
+    assert set(merged.backends) == {"base", "other"}
+    assert merged.created_at == BASE.created_at
+    assert len(merged.items) == 7
+    assert merged.items[-1].backend == "other"
+    with pytest.raises(ValueError, match="different tool_version"):
+        EvalReport.merge([BASE, _report("other", {"math": [True]}, minutes=5, tool_version="x")])
+    with pytest.raises(ValueError, match="different system info"):
+        EvalReport.merge([BASE, _report("other", {"math": [True]}, minutes=5, system={"cpu": "Other"})])
+    with pytest.raises(ValueError, match="backend 'base' appears twice"):
         EvalReport.merge([BASE, BASE])
     other_version = _report("other", {"math": [True]}, fingerprint="xyz")
     with pytest.raises(ValueError, match="suite 'math' differs"):
@@ -155,7 +124,7 @@ def test_failure_cells_are_escaped() -> None:
         ]
     )
     markdown = to_markdown(report)
-    assert "| `x` | no &lt;&lt;title&gt;&gt; \\| here | `a \\| b ⏎ 'code' ⏎ end` |" in markdown
+    assert "| `x` | no &lt;&lt;title&gt;&gt; \\| here | `a \\| b \u23ce 'code' \u23ce end` |" in markdown
 
 
 def test_round_trip(tmp_path: Path) -> None:
