@@ -1,0 +1,66 @@
+[project]
+name = "nimblelm"
+version = "0.1.0"
+description = "NimbleLM: small-model ecosystem for low-resource hardware (Persian + English). Built on a foundation of local-llm-platform patterns."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+authors = [{ name = "NimbleLM contributors" }]
+dependencies = []
+
+[project.scripts]
+nimblelm = "nimblelm.cli:main"
+
+[tool.setuptools]
+packages = ["nimblelm"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*", "services/*"]
+
+[tool.uv.sources]
+llm-bench = { workspace = true }
+llm-gateway = { workspace = true }
+llm-agent = { workspace = true }
+llm-evals = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "llm-agent",
+    "llm-bench",
+    "llm-evals",
+    "llm-gateway",
+    "mypy>=1.13",
+    "pre-commit>=4.0",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+    "types-PyYAML>=6.0",
+    "types-jsonschema>=4.23",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PT", "C4", "PTH"]
+ignore = ["RUF001", "RUF003"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+mypy_path = [
+    "packages/evals/src",
+    "packages/llm-bench/src",
+    "services/gateway/src",
+]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib -ra"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["packages", "services"]
