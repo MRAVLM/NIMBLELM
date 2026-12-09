@@ -1,0 +1,11 @@
+suites:
+  - name: instructions
+    path: packages/evals/src/llm_evals/suites/instructions.yaml
+  - name: math
+    path: packages/evals/src/llm_evals/suites/math.yaml
+
+engines:
+  llamacpp:
+    engine: llamacpp
+    base_url: http://127.0.0.1:8080/v1
+    model: qwen3-4b

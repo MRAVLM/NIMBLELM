@@ -1,0 +1,17 @@
+suites:
+  - name: instructions
+    path: packages/evals/src/llm_evals/suites/instructions.yaml
+  - name: math
+    path: packages/evals/src/llm_evals/suites/math.yaml
+  - name: reasoning
+    path: packages/evals/src/llm_evals/suites/reasoning.yaml
+  - name: json
+    path: packages/evals/src/llm_evals/suites/json.yaml
+  - name: tools
+    path: packages/evals/src/llm_evals/suites/tools.yaml
+
+engines:
+  llamacpp-cuda:
+    engine: llamacpp
+    base_url: http://127.0.0.1:8080/v1
+    model: qwen3-4b
