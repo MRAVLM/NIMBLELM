@@ -2101,10 +2101,13 @@ async function performSend(promptContent, editIdx, webResults = [], trace = []) 
   const effort = document.getElementById('effortSelect').value;
   const systemParts = [];
   const lastUser = [...messages].reverse().find(m => m.role === 'user');
-  systemParts.push('You are NimbleLM, a helpful assistant. ' + languageInstruction(lastUser ? messageText(lastUser) : ''));
-  systemParts.push('Be accurate. If a fact is missing or uncertain, say so. Never invent facts, names, numbers, links or sources. Keep code, URLs and names exactly as written. ' + styleInstruction());
+  // Measured 2026-12-11 (scripts/bench-target80.sh, 48 interleaved runs/arm):
+  // this compact prompt medians 525ms vs 624ms for the long helper text below,
+  // quality 48/48 both arms. Keep the instruction short; longer text only
+  // makes the 3B model write more tokens.
+  systemParts.push('You are NimbleLM. ' + languageInstruction(lastUser ? messageText(lastUser) : ''));
+  systemParts.push('Be accurate; if unsure say so; never invent facts, names, numbers or links. Keep code, URLs and names exact. ' + styleInstruction());
   systemParts.push('Give the shortest complete answer: no greeting, no heading or table unless the task needs one. Markdown only when it helps; fenced code blocks with a language tag for code.');
-  systemParts.push('Use AI memory only when it directly helps answer the current question. Do not mention memory or old chats otherwise.');
   if (isRtl(lastUser ? messageText(lastUser) : '')) systemParts.push('Persian style: write natural, correct, simple Persian in short sentences with common words. Correct punctuation. If a word is not certain, write the English word instead of inventing one. Never mix characters from other scripts (no Chinese, Cyrillic, or stray Arabic) inside a Persian sentence. Keep code, identifiers, names and English technical terms exactly as written. Start with the answer, not with a greeting.');
   const custom = (localStorage.getItem('nimblelm_custom_instructions') || '').trim();
   if (custom) systemParts.push('User custom instructions (follow them unless they conflict with accuracy):\n' + custom);
