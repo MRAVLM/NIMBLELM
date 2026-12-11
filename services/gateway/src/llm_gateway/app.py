@@ -7,22 +7,39 @@ import functools
 import json
 import time
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import httpx
 from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
 from llm_gateway import __version__
 from llm_gateway.admission import Admission, Slot
+from llm_gateway.agent_api import AgentState, register_agent_routes
 from llm_gateway.config import Backend, GatewayConfig
 from llm_gateway.metrics import GatewayMetrics
-from llm_gateway.normalize import apply_reasoning_effort, has_generated_text, normalize_payload
+from llm_gateway.normalize import (
+    apply_reasoning_effort,
+    apply_sampling,
+    has_generated_text,
+    normalize_payload,
+)
+from llm_gateway.optimize import (
+    ResponseCache,
+    cache_key,
+    language_grammar,
+    last_user_text,
+    message_text,
+    optimize_prompt,
+    trim_request,
+)
+from llm_gateway.websearch import search_web
 
 Json = dict[str, Any]
 
@@ -58,11 +75,54 @@ def _auth_headers(backend: Backend) -> dict[str, str]:
     return {"Authorization": f"Bearer {backend.api_key}"} if backend.api_key else {}
 
 
+def _auto_improve(body: Json, profile: str) -> Json:
+    """Give the model a structured copy of the newest user text.
+
+    The rewrite exists only in the upstream request. The client keeps the text it
+    sent, so the UI never shows the optimized copy. Short messages, image turns and
+    tool calls keep their original text.
+
+    Measured hazard (2026-12-11): with auto_improve on and the balanced profile,
+    a plain "write a fibonacci function" ask was rewritten into a Task/Rules
+    scaffold and the 3B model answered with just "no" (2 tokens). The scaffold
+    invites a clarification question instead of code. So the template is only
+    applied when the caller opts in explicitly with body["optimize_prompt"]=True;
+    plain chat keeps the user's own words.
+    """
+    if body.get("optimize_prompt") is not True:
+        return body
+    messages = body.get("messages")
+    if not isinstance(messages, list) or body.get("tools"):
+        return body
+    for index in range(len(messages) - 1, -1, -1):
+        message = messages[index]
+        if not isinstance(message, dict) or message.get("role") != "user":
+            continue
+        content = message.get("content")
+        if isinstance(content, list) and any(
+            isinstance(part, dict) and part.get("type") == "image_url" for part in content
+        ):
+            return body
+        text = message_text(content)
+        if len(text.split()) < 3:
+            return body
+        try:
+            improved = optimize_prompt(text, style=profile).prompt
+        except ValueError:
+            return body
+        if improved == text:
+            return body
+        rewritten = [*messages[:index], {**message, "content": improved}]
+        return {**body, "messages": [*rewritten, *messages[index + 1 :]]}
+    return body
+
+
 class Gateway:
     def __init__(self, config: GatewayConfig, client: httpx.AsyncClient) -> None:
         self.config = config
         self.client = client
         self.metrics = GatewayMetrics()
+        self.cache = ResponseCache(config.cache_ttl_s, config.cache_max_entries)
         self.admissions = {
             name: Admission(b.max_concurrency, b.max_queue, b.queue_timeout_s)
             for name, b in config.backends.items()
@@ -71,6 +131,30 @@ class Gateway:
             self.metrics.init_backend(name)
             self.metrics.queue_depth.labels(name).set_function(
                 functools.partial(_waiting, admission)
+            )
+
+    async def warmup(self, name: str) -> None:
+        """Load the default model before the first user request. Never raises."""
+        backend = self.config.backends.get(name)
+        if backend is None:
+            return
+        body: Json = {
+            "model": backend.model,
+            "messages": [{"role": "user", "content": "Reply with: ready"}],
+            "stream": False,
+            "temperature": 0,
+            "max_tokens": 1,
+        }
+        if backend.options:
+            body["options"] = dict(backend.options)
+        if backend.keep_alive:
+            body["keep_alive"] = backend.keep_alive
+        with suppress(httpx.HTTPError):
+            await self.client.post(
+                f"{backend.base_url}/chat/completions",
+                json=body,
+                headers=_auth_headers(backend),
+                timeout=httpx.Timeout(120.0, connect=backend.connect_timeout_s),
             )
 
     async def is_available(self, backend: Backend) -> bool:
@@ -104,11 +188,29 @@ class Gateway:
 
     async def chat_completions(self, body: Json) -> Response:
         started = time.perf_counter()
+        body, trimmed = trim_request(body, self.config.max_context_chars)
+        if trimmed:
+            self.metrics.context_trimmed.inc()
+        if self.config.auto_improve:
+            body = _auto_improve(body, self.config.improve_profile)
         model_id = body.get("model") or self.config.default_backend
         backend = self.config.backends.get(model_id) if isinstance(model_id, str) else None
         if backend is None or not isinstance(model_id, str):
             known = ", ".join(self.config.backends)
             return _error(404, f"model '{model_id}' not found; available: {known}", "not_found")
+
+        # Reuse a deterministic answer before any backend does work. The key covers the
+        # model, messages and sampling settings; streaming and creative calls bypass it.
+        key = cache_key(body)
+        if key is not None:
+            cached = self.cache.get(key)
+            if cached is not None:
+                payload, cached_backend = cached
+                self.metrics.cache.labels("hit").inc()
+                return JSONResponse(
+                    payload, headers={"X-Cache": "HIT", "X-Backend": cached_backend}
+                )
+            self.metrics.cache.labels("miss").inc()
 
         # Try the requested backend, then its fallbacks. Only failures that happen before
         # any token is sent are retried, so a client never sees two half-answers.
@@ -116,14 +218,50 @@ class Gateway:
         for name in [model_id, *backend.fallbacks]:
             if failure is not None:
                 self.metrics.fallbacks.labels(model_id, name).inc()
-            result = await self._try_backend(name, body, started)
+            result = await self._try_backend(name, body, started, key)
             if not isinstance(result, _Retryable):
                 return result
             failure = result.response
         assert failure is not None
         return failure
 
-    async def _try_backend(self, name: str, body: Json, started: float) -> Response | _Retryable:
+    def _apply_language_lock(
+        self, body: Json, upstream: Json, backend: str, engine: Any
+    ) -> Json:
+        """Lock a plain llama.cpp chat reply to the user's own script(s).
+
+        The small model invents foreign glyphs mid-sentence (the observed
+        failure: Chinese/Cyrillic inside Persian). A native GBNF grammar
+        forbids every script the user did not write in at decode time, for
+        any language, at no download or GPU cost. Skipped for tools, image
+        content, and when the user wrote plain Latin (no lock needed).
+        """
+        if engine.value != "llamacpp" or upstream.get("tools") or upstream.get("grammar"):
+            return upstream
+        messages = body.get("messages") or []
+        if any(
+            isinstance(m, dict)
+            and isinstance(m.get("content"), list)
+            and any(
+                isinstance(p, dict) and p.get("type") == "image_url"
+                for p in m["content"]
+            )
+            for m in messages
+        ):
+            return upstream
+        text = last_user_text(messages) if isinstance(messages, list) else ""
+        if not text:
+            return upstream
+        grammar = language_grammar(text)
+        if grammar is None:
+            return upstream
+        out = dict(upstream)
+        out["grammar"] = grammar
+        return out
+
+    async def _try_backend(
+        self, name: str, body: Json, started: float, key: str | None = None
+    ) -> Response | _Retryable:
         backend = self.config.backends[name]
         slot = await self.admissions[name].acquire()
         if slot is None:
@@ -142,7 +280,24 @@ class Gateway:
         client_options: Json = options if isinstance(options, dict) else {}
         streaming_started = False
         try:
-            upstream_body = apply_reasoning_effort({**body, "model": backend.model}, backend.engine)
+            upstream_body = apply_sampling(
+                {**body, "model": backend.model}, backend.options or {}, backend.engine
+            )
+            upstream_body = apply_reasoning_effort(upstream_body, backend.engine)
+            upstream_body.pop("cache", None)
+            upstream_body = self._apply_language_lock(body, upstream_body, name, backend.engine)
+            if backend.options:
+                upstream_body["options"] = {
+                    **backend.options,
+                    **(upstream_body.get("options") or {}),
+                }
+            if backend.keep_alive:
+                upstream_body["keep_alive"] = backend.keep_alive
+            if backend.draft_model:
+                upstream_body["draft_model"] = backend.draft_model
+            if backend.draft_num_predict is not None:
+                options = upstream_body.setdefault("options", {})
+                options["draft_num_predict"] = backend.draft_num_predict
             if streaming:
                 # Always ask for usage so token counters and TPOT work for every client;
                 # the relay strips it again for clients that didn't ask.
@@ -186,7 +341,16 @@ class Gateway:
                     await upstream.aclose()
                 self._record_usage(name, payload.get("usage"))
                 self.metrics.requests.labels(name, "ok").inc()
-                return JSONResponse(normalize_payload(payload, name), headers={"X-Backend": name})
+                normalized = normalize_payload(payload, name)
+                if key is not None:
+                    self.cache.put(key, normalized, name)
+                return JSONResponse(
+                    normalized,
+                    headers={
+                        "X-Backend": name,
+                        "X-Cache": "MISS" if key is not None else "BYPASS",
+                    },
+                )
 
             streaming_started = True
             return StreamingResponse(
@@ -306,13 +470,33 @@ def create_app(
         limits=httpx.Limits(max_connections=200, max_keepalive_connections=50),
     )
     gateway = Gateway(config, client)
+    agent_state = AgentState(
+        Path(config.workspace_dir or "."),
+        mode=config.agent_mode,
+        settings_path=Path(config.settings_path) if config.settings_path else None,
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        warm: list[asyncio.Task[None]] = []
+        if config.warmup:
+            names = list(config.backends) if config.warmup_all else []
+            if config.default_backend:
+                names.insert(0, config.default_backend)
+            warm = [asyncio.create_task(gateway.warmup(name)) for name in dict.fromkeys(names)]
         yield
+        for task in warm:
+            task.cancel()
+        await asyncio.gather(*warm, return_exceptions=True)
         await client.aclose()
 
     app = FastAPI(title="llm-gateway", version=__version__, lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     app.state.gateway = gateway
 
     @app.get("/healthz")
@@ -337,6 +521,96 @@ def create_app(
         if not isinstance(body, dict):
             return _error(400, "request body must be a JSON object", "invalid_request_error")
         return await gateway.chat_completions(body)
+
+    @app.get("/v1/web/search")
+    async def web_search(q: str = "", limit: int = 5) -> Response:
+        query = q.strip()
+        if len(query) < 2:
+            return _error(400, "query must have at least 2 characters", "invalid_request_error")
+        if len(query) > 400:
+            return _error(400, "query is too long", "invalid_request_error")
+        try:
+            results = await search_web(gateway.client, query, limit)
+        except (httpx.HTTPError, ValueError) as exc:
+            message = f"web search failed: {type(exc).__name__}: {exc}"
+            return _error(502, message, "web_search_error")
+        return JSONResponse({"query": query, "results": results})
+
+    @app.post("/v1/prompt/optimize")
+    async def prompt_optimize(request: Request) -> Response:
+        try:
+            body = await request.json()
+        except ValueError:
+            return _error(400, "request body must be JSON", "invalid_request_error")
+        if not isinstance(body, dict) or not isinstance(body.get("prompt"), str):
+            return _error(400, "prompt must be a string", "invalid_request_error")
+        style = body.get("style") if isinstance(body.get("style"), str) else "balanced"
+        language = body.get("language") if isinstance(body.get("language"), str) else "auto"
+        try:
+            result = optimize_prompt(body["prompt"], style, language)
+        except ValueError as exc:
+            return _error(400, str(exc), "invalid_request_error")
+        return JSONResponse(result.to_dict())
+
+    @app.get("/v1/cache/stats")
+    async def cache_stats() -> Json:
+        return {
+            "hits": gateway.cache.hits,
+            "misses": gateway.cache.misses,
+            "stores": gateway.cache.stores,
+            "entries": len(gateway.cache),
+            "ttl_s": gateway.cache.ttl_s,
+            "max_entries": gateway.cache.max_entries,
+        }
+
+    register_agent_routes(app, agent_state, gateway)
+
+    @app.post("/v1/audio/transcribe")
+    async def audio_transcribe(request: Request) -> Response:
+        """Local speech-to-text. Multipart upload, or JSON with a workspace path."""
+        from starlette.datastructures import UploadFile
+
+        from llm_gateway.audio import TranscribeUnavailable, transcribe_bytes
+
+        content_type = request.headers.get("content-type", "")
+        language = "auto"
+        model_size = "base"
+        filename = "audio.wav"
+        data = b""
+        if content_type.startswith("multipart/form-data"):
+            form = await request.form()
+            upload = form.get("file")
+            if not isinstance(upload, UploadFile):
+                return _error(400, "file field is required", "invalid_request_error")
+            data = await upload.read()
+            filename = upload.filename or filename
+            language = str(form.get("language") or language)
+            model_size = str(form.get("model") or model_size)
+        else:
+            body = await request.json()
+            if not isinstance(body, dict):
+                return _error(400, "request body must be a JSON object", "invalid_request_error")
+            language = str(body.get("language") or language)
+            model_size = str(body.get("model") or model_size)
+            path_value = body.get("path")
+            if isinstance(path_value, str) and path_value:
+                from llm_agent.files.extract import safe_resolve
+
+                try:
+                    target = safe_resolve(Path(agent_state.workspace), path_value)
+                except ValueError as exc:
+                    return _error(400, str(exc), "invalid_path")
+                if not target.is_file():
+                    return _error(400, "audio file not found", "invalid_path")
+                data = target.read_bytes()
+                filename = target.name
+        try:
+            result = transcribe_bytes(data, filename, language, model_size)
+        except ValueError as exc:
+            return _error(400, str(exc), "invalid_request_error")
+        except TranscribeUnavailable as exc:
+            return _error(501, str(exc), "not_installed")
+        return JSONResponse(result)
 
     if ui_dir is not None and ui_dir.is_dir():
         app.mount("/", StaticFiles(directory=ui_dir, html=True), name="ui")

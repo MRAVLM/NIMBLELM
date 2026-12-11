@@ -1,0 +1,3159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NimbleLM Chat</title>
+<link rel="icon" type="image/png" href="logo-icon.png">
+<link rel="apple-touch-icon" href="logo-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg-a: #070b16;
+  --bg-b: #131a33;
+  --bg-c: #1b1240;
+  --glass: rgba(255,255,255,0.08);
+  --glass-2: rgba(255,255,255,0.05);
+  --glass-3: rgba(255,255,255,0.12);
+  --border: rgba(255,255,255,0.16);
+  --border-strong: rgba(255,255,255,0.28);
+  --text: #eef2ff;
+  --muted: #9aa7c7;
+  --accent: #38bdf8;
+  --accent-2: #a78bfa;
+  --accent-3: #34d399;
+  --glow-1: rgba(56,189,248,0.24);
+  --glow-2: rgba(167,139,250,0.22);
+  --glow-3: rgba(52,211,153,0.14);
+  --user: #38bdf8;
+  --assistant: #34d399;
+  --danger: #fb7185;
+  --shadow: 0 24px 60px rgba(0,0,0,0.45);
+  --radius: 22px;
+  --font: 'Space Grotesk', 'Vazirmatn', system-ui, sans-serif;
+  --font-fa: 'Vazirmatn', 'Space Grotesk', system-ui, sans-serif;
+  --font-scale: 1;
+}
+body.light {
+  --bg-a: #eef2ff;
+  --bg-b: #dbe4ff;
+  --bg-c: #f5e9ff;
+  --glass: rgba(255,255,255,0.62);
+  --glass-2: rgba(255,255,255,0.46);
+  --glass-3: rgba(255,255,255,0.78);
+  --border: rgba(15,23,42,0.12);
+  --border-strong: rgba(15,23,42,0.22);
+  --text: #0b1220;
+  --muted: #4a5876;
+  --shadow: 0 24px 60px rgba(30,41,59,0.18);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: calc(15px * var(--font-scale));
+  color: var(--text);
+  background:
+    radial-gradient(1100px 760px at 8% 6%, var(--glow-1), transparent 62%),
+    radial-gradient(900px 700px at 92% 88%, var(--glow-2), transparent 62%),
+    radial-gradient(700px 600px at 50% 110%, var(--glow-3), transparent 60%),
+    linear-gradient(135deg, var(--bg-a), var(--bg-b) 58%, var(--bg-c));
+  overflow: hidden;
+  transition: background 0.5s ease, color 0.3s ease;
+}
+body.light {
+  background:
+    radial-gradient(1100px 760px at 8% 6%, rgba(56,189,248,0.20), transparent 62%),
+    radial-gradient(900px 700px at 92% 88%, rgba(167,139,250,0.18), transparent 62%),
+    linear-gradient(135deg, var(--bg-a), var(--bg-b) 58%, var(--bg-c));
+}
+.fa, [dir="rtl"] { font-family: var(--font-fa); }
+
+.bg-blobs { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+.blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0.38; animation: float 20s ease-in-out infinite; }
+.blob.b1 { width: 460px; height: 460px; background: var(--accent); top: -150px; left: -100px; }
+.blob.b2 { width: 400px; height: 400px; background: var(--accent-2); bottom: -130px; right: -80px; animation-delay: -7s; }
+.blob.b3 { width: 320px; height: 320px; background: var(--accent-3); top: 42%; left: 48%; animation-delay: -13s; }
+.bg-blobs::before {
+  content: ""; position: absolute; inset: -32%;
+  background: conic-gradient(from 0deg, transparent 0 18%, var(--glow-1) 30%, transparent 44%, var(--glow-2) 58%, transparent 72%, var(--glow-3) 88%, transparent);
+  filter: blur(95px); opacity: 0.55; animation: spin 44s linear infinite;
+}
+@keyframes float { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(36px,-28px) scale(1.09); } }
+@media (prefers-reduced-motion: reduce) {
+  .blob, .bg-blobs::before { animation: none; }
+  * { scroll-behavior: auto !important; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(18px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@keyframes pulseGlow { 0%,100% { box-shadow: 0 0 0 0 rgba(56,189,248,0.35); } 50% { box-shadow: 0 0 0 10px rgba(56,189,248,0); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.app {
+  position: relative; z-index: 1; height: 100vh; height: 100dvh;
+  padding: 1.1rem; display: grid;
+  grid-template-columns: 252px minmax(0, 1fr) 300px; gap: 1rem;
+}
+.panel {
+  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,0.14);
+  overflow: hidden;
+  animation: rise 0.7s cubic-bezier(.2,.8,.2,1) both;
+}
+
+/* Sidebar */
+.sidebar { display: flex; flex-direction: column; }
+.brand { padding: 1rem 1.1rem; display: flex; align-items: center; gap: 0.7rem; border-bottom: 1px solid var(--border); }
+.brand .logo { width: 44px; height: 36px; flex: 0 0 44px; object-fit: contain; filter: drop-shadow(0 4px 12px rgba(56,189,248,0.3)); }
+.brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.brand-text strong { font-size: 1.05rem; letter-spacing: 0.2px; }
+.lm { background: linear-gradient(135deg, #38bdf8 5%, #4f7cff 52%, #a855f7 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.empty-brand { font-size: 1.45rem; font-weight: 700; letter-spacing: 0.3px; margin-bottom: 0.35rem; color: var(--text); }
+.brand-text span { font-size: 0.72rem; color: var(--muted); letter-spacing: 0.4px; }
+.sidebar .list { flex: 1; overflow-y: auto; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.45rem; }
+.chat-item {
+  position: relative; padding: 0.62rem 0.7rem; border-radius: 14px; background: var(--glass-2);
+  border: 1px solid transparent; cursor: pointer; font-size: 0.9rem;
+  transition: transform 0.2s, background 0.2s, border-color 0.2s;
+  display: flex; align-items: center; gap: 0.3rem;
+}
+.chat-item:hover { transform: translateX(3px); background: var(--glass-3); border-color: var(--border); }
+.chat-item.active { background: linear-gradient(90deg, rgba(56,189,248,0.22), rgba(167,139,250,0.16)); border-color: rgba(56,189,248,0.45); }
+.chat-item .chat-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-item .pin-mark { flex: 0 0 auto; color: var(--accent); font-size: 0.68rem; }
+.chat-item .chat-tools { display: flex; gap: 0.1rem; opacity: 0; flex: 0 0 auto; transition: opacity 0.15s; }
+.chat-item:hover .chat-tools, .chat-item.active .chat-tools { opacity: 1; }
+.chat-item .chat-tools button {
+  width: 23px; height: 23px; padding: 0; border: none; border-radius: 7px;
+  background: transparent; color: var(--muted); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 0.78rem;
+}
+.chat-item .chat-tools button:hover { background: var(--glass-3); color: var(--text); }
+.chat-menu {
+  position: fixed; z-index: 55; min-width: 176px; padding: 0.35rem;
+  background: var(--glass); border: 1px solid var(--border-strong); border-radius: 14px;
+  box-shadow: var(--shadow); backdrop-filter: blur(24px); display: flex; flex-direction: column; gap: 0.15rem;
+}
+.chat-menu button {
+  border: none; background: transparent; color: var(--text); text-align: left;
+  padding: 0.48rem 0.6rem; border-radius: 9px; cursor: pointer; font-family: inherit; font-size: 0.83rem;
+}
+.chat-menu button:hover { background: var(--glass-3); }
+.chat-menu button.danger { color: var(--danger); }
+.sidebar footer { padding: 0.8rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 0.5rem; }
+
+/* Buttons */
+.btn, .icon-btn, .chip-btn {
+  border: none; border-radius: 14px; font-family: inherit; cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+.btn { padding: 0.68rem 1rem; font-weight: 600; color: #04121f; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.btn:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(56,189,248,0.28); }
+.btn:active { transform: translateY(0) scale(0.98); }
+.btn.secondary { background: var(--glass-3); color: var(--text); border: 1px solid var(--border); }
+.btn.secondary:hover { box-shadow: 0 8px 20px rgba(0,0,0,0.18); }
+.btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.btn.stop { background: linear-gradient(135deg, #fb7185, #ef4444); color: #fff; }
+.btn.small { padding: 0.42rem 0.7rem; font-size: 0.8rem; border-radius: 11px; }
+
+/* Center */
+.center { display: flex; flex-direction: column; min-width: 0; }
+.center header { padding: 0.9rem 1.2rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 0.75rem; }
+#chatTitle {
+  background: transparent; border: none; color: var(--text); font: inherit;
+  font-weight: 600; font-size: 1.05rem; outline: none; flex: 1; min-width: 0;
+  padding: 0.2rem 0.35rem; border-radius: 8px; transition: background 0.2s;
+}
+#chatTitle:hover, #chatTitle:focus { background: var(--glass-2); }
+.status-pill {
+  display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.74rem; color: var(--muted);
+  padding: 0.28rem 0.6rem; border: 1px solid var(--border); border-radius: 999px; background: var(--glass-2);
+  white-space: nowrap;
+}
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-3); box-shadow: 0 0 8px var(--accent-3); }
+.header-actions { display: flex; gap: 0.4rem; }
+.mode-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--glass-2); }
+.mode-btn { border: none; background: transparent; color: var(--muted); font-family: inherit; font-size: 0.74rem; font-weight: 600; padding: 0.26rem 0.62rem; border-radius: 999px; cursor: pointer; }
+.mode-btn:hover { color: var(--text); }
+.mode-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #04121f; }
+.approval-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-top: 0.5rem; padding: 0.5rem 0.65rem; border: 1px solid var(--accent); border-radius: 12px; background: var(--glass-2); font-size: 0.78rem; }
+.approval-bar { display: flex; flex-direction: column; gap: 0.35rem; margin: 0 0.75rem 0.35rem; }
+.approval-bar .approval-row { margin-top: 0; }
+.approval-head { font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 0 0.2rem; }
+.approval-row > span { flex: 1 1 160px; color: var(--text); }
+.header-actions .icon-btn { width: 38px; height: 38px; border-radius: 11px; }
+.icon-btn {
+  width: 44px; height: 44px; border-radius: 14px; border: 1px solid var(--border);
+  background: var(--glass-3); color: var(--text); font-size: 1.15rem;
+  display: inline-flex; align-items: center; justify-content: center; position: relative;
+}
+.icon-btn:hover { transform: translateY(-1px) scale(1.03); background: var(--glass-3); box-shadow: 0 8px 20px rgba(0,0,0,0.2); }
+.icon-btn.stop { background: linear-gradient(135deg, #fb7185, #ef4444); color: #fff; border-color: transparent; }
+
+#chat { flex: 1; overflow-y: auto; padding: 1.25rem 1.3rem; display: flex; flex-direction: column; gap: 0.85rem; scroll-behavior: smooth; }
+#chat::-webkit-scrollbar, .list::-webkit-scrollbar, .file-list::-webkit-scrollbar,
+.memo::-webkit-scrollbar, .plus-menu::-webkit-scrollbar, .modal::-webkit-scrollbar,
+.st-tabs::-webkit-scrollbar, .table-wrap::-webkit-scrollbar, .msg-text pre::-webkit-scrollbar { width: 10px; height: 10px; }
+#chat::-webkit-scrollbar-track, .list::-webkit-scrollbar-track, .file-list::-webkit-scrollbar-track,
+.memo::-webkit-scrollbar-track, .plus-menu::-webkit-scrollbar-track, .modal::-webkit-scrollbar-track,
+.st-tabs::-webkit-scrollbar-track, .table-wrap::-webkit-scrollbar-track, .msg-text pre::-webkit-scrollbar-track { background: transparent; }
+#chat::-webkit-scrollbar-thumb, .list::-webkit-scrollbar-thumb, .file-list::-webkit-scrollbar-thumb,
+.memo::-webkit-scrollbar-thumb, .plus-menu::-webkit-scrollbar-thumb, .modal::-webkit-scrollbar-thumb,
+.st-tabs::-webkit-scrollbar-thumb, .table-wrap::-webkit-scrollbar-thumb, .msg-text pre::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--border-strong) 65%, transparent);
+  border-radius: 999px; border: 3px solid transparent; background-clip: padding-box;
+}
+#chat::-webkit-scrollbar-thumb:hover, .list::-webkit-scrollbar-thumb:hover, .file-list::-webkit-scrollbar-thumb:hover,
+.memo::-webkit-scrollbar-thumb:hover, .modal::-webkit-scrollbar-thumb:hover, .st-tabs::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong); background-clip: padding-box;
+}
+.msg {
+  display: flex; gap: 0.65rem; width: 100%; padding: 0; max-width: 100%;
+  line-height: 1.6; animation: rise 0.35s cubic-bezier(.2,.8,.2,1);
+  position: relative; word-wrap: break-word; overflow-wrap: anywhere;
+}
+.msg.user { flex-direction: row-reverse; align-self: stretch; }
+.msg.assistant { align-self: stretch; }
+.avatar {
+  width: 32px; height: 32px; border-radius: 11px; flex: 0 0 32px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.68rem; font-weight: 700; border: 1px solid var(--border);
+  box-shadow: 0 6px 16px rgba(0,0,0,0.18); overflow: hidden;
+}
+.avatar.assistant { background: linear-gradient(135deg, rgba(56,189,248,0.22), rgba(167,139,250,0.20)); }
+.avatar.assistant img { width: 25px; height: 20px; object-fit: contain; }
+.avatar.user { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #04121f; }
+.msg-main { min-width: 0; max-width: min(760px, 88%); display: flex; flex-direction: column; }
+.msg.user .msg-main { align-items: flex-end; max-width: min(680px, 82%); }
+.msg-head { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.22rem; padding: 0 0.15rem; }
+.msg-name { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.15px; color: var(--text); }
+.msg.user .msg-name { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.55px; color: var(--muted); }
+.ai-badge {
+  font-size: 0.56rem; font-weight: 700; letter-spacing: 0.5px; padding: 0.1rem 0.32rem;
+  border-radius: 999px; border: 1px solid rgba(56,189,248,0.35); color: var(--accent);
+  background: rgba(56,189,248,0.10);
+}
+.msg-bubble {
+  padding: 0.72rem 0.95rem; border-radius: 16px; border: 1px solid var(--border);
+  background: var(--glass-2); width: fit-content; max-width: 100%;
+}
+.msg.assistant .msg-bubble { border-top-left-radius: 6px; }
+.msg.user .msg-bubble { background: linear-gradient(135deg, rgba(56,189,248,0.28), rgba(56,189,248,0.16)); border-color: rgba(56,189,248,0.42); border-top-right-radius: 6px; }
+.msg-text { line-height: 1.65; overflow-wrap: anywhere; }
+.msg-text[dir="rtl"] { font-family: var(--font-fa); }
+.msg img { max-width: 240px; border-radius: 12px; margin-top: 0.5rem; display: block; transition: transform 0.25s; }
+.msg img:hover { transform: scale(1.03); }
+.msg .file-note { display: block; margin-top: 0.35rem; font-size: 0.78rem; color: var(--muted); }
+.msg-actions {
+  display: flex; gap: 0.2rem; margin-top: 0.3rem; opacity: 0; transform: translateY(3px);
+  transition: opacity 0.2s, transform 0.2s;
+}
+.msg.user .msg-actions { justify-content: flex-end; }
+.msg:hover .msg-actions, .msg:focus-within .msg-actions { opacity: 1; transform: translateY(0); }
+.msg-actions button {
+  border: 1px solid var(--border); background: var(--glass-2); color: var(--text);
+  border-radius: 8px; width: 28px; height: 28px; padding: 0; cursor: pointer;
+  transition: background 0.2s, transform 0.15s; display: inline-flex; align-items: center; justify-content: center;
+}
+.msg-actions svg { width: 13px; height: 13px; }
+.msg-actions button:hover { background: var(--glass-3); transform: translateY(-1px); }
+.typing { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.typing span { width: 6px; height: 6px; background: var(--assistant); border-radius: 50%; animation: blink 1.2s infinite; }
+.typing span:nth-child(2) { animation-delay: 0.2s; }
+.typing span:nth-child(3) { animation-delay: 0.4s; }
+
+/* Markdown inside a message */
+.msg-text > :first-child { margin-top: 0; }
+.msg-text > :last-child { margin-bottom: 0; }
+.msg-text p { margin: 0 0 0.6rem; }
+.msg-text h1, .msg-text h2, .msg-text h3, .msg-text h4 { margin: 0.7rem 0 0.35rem; line-height: 1.3; color: var(--text); }
+.msg-text h1 { font-size: 1.12rem; }
+.msg-text h2 { font-size: 1.04rem; }
+.msg-text h3 { font-size: 0.96rem; }
+.msg-text h4 { font-size: 0.9rem; }
+.msg-text ul, .msg-text ol { margin: 0.2rem 0 0.6rem; padding-inline-start: 1.25rem; }
+.msg-text li { margin: 0.12rem 0; }
+.msg-text blockquote { margin: 0.4rem 0; padding: 0.35rem 0.7rem; border-inline-start: 3px solid var(--accent); background: var(--glass-2); border-radius: 8px; color: var(--muted); }
+.msg-text a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.msg-text code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.84em; background: rgba(0,0,0,0.28); border: 1px solid var(--border); border-radius: 5px; padding: 0.08rem 0.3rem; direction: ltr; unicode-bidi: embed; }
+.msg-text pre { margin: 0.45rem 0 0.6rem; padding: 0.7rem 0.8rem; background: rgba(3,7,18,0.55); border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; direction: ltr; text-align: left; }
+.msg-text pre code { background: transparent; border: none; padding: 0; font-size: 0.82rem; line-height: 1.55; }
+.code-block { margin: 0.45rem 0 0.65rem; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: rgba(3,7,18,0.55); direction: ltr; text-align: left; }
+.code-head { display: flex; align-items: center; justify-content: space-between; padding: 0.3rem 0.55rem; background: var(--glass-2); border-bottom: 1px solid var(--border); font-size: 0.66rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+.code-copy { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 7px; padding: 0.12rem 0.4rem; font-size: 0.64rem; cursor: pointer; }
+.code-copy:hover { background: var(--glass-3); }
+.code-block pre { margin: 0; border: none; border-radius: 0; }
+.table-wrap { width: 100%; overflow-x: auto; margin: 0.45rem 0 0.65rem; }
+.msg-text table { border-collapse: collapse; width: 100%; font-size: 0.84rem; }
+.msg-text th, .msg-text td { border: 1px solid var(--border); padding: 0.35rem 0.5rem; text-align: start; }
+.msg-text th { background: var(--glass-3); font-weight: 700; }
+.msg-text hr { border: none; border-top: 1px solid var(--border); margin: 0.8rem 0; }
+.sources { margin-top: 0.45rem; border-top: 1px solid var(--border); padding-top: 0.4rem; font-size: 0.72rem; color: var(--muted); line-height: 1.5; }
+.sources strong { color: var(--text); }
+.sources a { color: var(--accent); }
+.activity { margin: 0.35rem 0 0.2rem; border: 1px solid var(--border); border-radius: 12px; background: var(--glass-2); font-size: 0.76rem; color: var(--muted); }
+.activity > summary { cursor: pointer; padding: 0.38rem 0.62rem; list-style: none; display: flex; align-items: center; gap: 0.4rem; font-weight: 600; color: var(--text); }
+.activity > summary::-webkit-details-marker { display: none; }
+.activity[open] > summary { border-bottom: 1px solid var(--border); }
+.activity-list { padding: 0.4rem 0.62rem 0.5rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.activity-step { display: flex; align-items: flex-start; gap: 0.45rem; line-height: 1.45; }
+.activity-step > span { flex: 0 0 auto; font-weight: 600; color: var(--text); }
+.activity-step .nlm-icon { width: 13px; height: 13px; flex: 0 0 13px; margin-top: 0.15rem; }
+.activity-step.running .nlm-icon { color: var(--accent); animation: spin 1.1s linear infinite; }
+.activity-step.done .nlm-icon, .activity-step.completed .nlm-icon { color: var(--accent-3); }
+.activity-step.failed { color: var(--danger); }
+.activity-step.failed > span { color: var(--danger); }
+.activity-step em { flex: 1 1 auto; min-width: 0; font-style: normal; opacity: 0.78; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes blink { 0%,80%,100% { opacity: 0.2; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1); } }
+.empty-state { margin: auto; text-align: center; color: var(--muted); max-width: 420px; padding: 2rem; animation: rise 0.6s ease; }
+.empty-state .big-logo { width: 104px; height: 74px; object-fit: contain; margin-bottom: 0.8rem; filter: drop-shadow(0 10px 30px rgba(56,189,248,0.28)); }
+.empty-state h2 { margin: 0 0 0.4rem; color: var(--text); font-size: 1.2rem; }
+.empty-state p { margin: 0; font-size: 0.9rem; line-height: 1.6; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 0.45rem; justify-content: center; margin-top: 1rem; }
+.suggestion { border: 1px solid var(--border); background: var(--glass-2); color: var(--text); border-radius: 999px; padding: 0.42rem 0.72rem; font-size: 0.78rem; cursor: pointer; font-family: inherit; transition: background 0.2s, transform 0.15s; }
+.suggestion:hover { background: var(--glass-3); transform: translateY(-1px); }
+
+/* Composer */
+.input-bar { padding: 0.85rem 1.1rem 1rem; border-top: 1px solid var(--border); display: flex; gap: 0.65rem; align-items: flex-end; position: relative; }
+.input-bar textarea {
+  flex: 1; resize: none; min-height: 46px; max-height: 150px; overflow-y: hidden;
+  border: 1px solid var(--border); border-radius: 16px; padding: 0.72rem 0.9rem;
+  background: rgba(0,0,0,0.22); color: var(--text); font-size: 0.98rem; font-family: inherit;
+  outline: none; transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+body.light .input-bar textarea { background: rgba(255,255,255,0.7); }
+.input-bar textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56,189,248,0.16); }
+.input-bar textarea { scrollbar-width: thin; }
+.input-bar textarea::-webkit-scrollbar { width: 6px; }
+.input-bar textarea::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 6px; }
+.input-bar textarea::-webkit-scrollbar-button { display: none; width: 0; height: 0; -webkit-appearance: none; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.plus-menu {
+  position: fixed; background: var(--glass); border: 1px solid var(--border-strong);
+  border-radius: 16px; padding: 0.45rem; display: none; flex-direction: column;
+  gap: 0.25rem; min-width: 220px; max-height: min(60vh, 420px); overflow-y: auto;
+  backdrop-filter: blur(24px); box-shadow: var(--shadow); z-index: 60;
+}
+.plus-menu.open { display: flex; animation: pop 0.2s ease; }
+.icon-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #04121f; border-color: transparent; }
+.icon-btn.active:hover { background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.tool-btn { width: 40px; height: 40px; border-radius: 12px; font-size: 1rem; }
+.toast {
+  position: fixed; left: 50%; bottom: 1.2rem; transform: translate(-50%, 12px);
+  background: var(--glass); border: 1px solid var(--border-strong); border-radius: 12px;
+  padding: 0.55rem 0.8rem; color: var(--text); font-size: 0.8rem; box-shadow: var(--shadow);
+  opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 80;
+  max-width: min(90vw, 520px); text-align: center; backdrop-filter: blur(20px);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.plus-menu button {
+  border: none; background: transparent; color: var(--text); text-align: left;
+  padding: 0.55rem 0.7rem; border-radius: 10px; cursor: pointer; font-size: 0.88rem;
+  display: flex; align-items: center; gap: 0.55rem; font-family: inherit;
+  transition: background 0.18s, transform 0.18s;
+}
+.plus-menu button:hover { background: var(--glass-3); transform: translateX(3px); }
+.plus-menu .sep { height: 1px; background: var(--border); margin: 0.2rem 0.4rem; }
+.composer-hint { font-size: 0.7rem; color: var(--muted); text-align: center; padding: 0 1rem 0.5rem; }
+
+/* Right */
+.right { display: flex; flex-direction: column; gap: 0.9rem; overflow: hidden; }
+.right .panel { padding: 0.95rem 1rem; animation-delay: 0.08s; }
+.right h3 { margin: 0 0 0.55rem; font-size: 0.78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; display: flex; align-items: center; justify-content: space-between; }
+.memo { font-size: 0.82rem; line-height: 1.55; color: var(--text); max-height: 210px; overflow-y: auto; }
+.memo .memo-section { margin-bottom: 0.45rem; }
+.memo .memo-section strong { display: block; font-size: 0.7rem; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.15rem; }
+.memo ul { margin: 0; padding-left: 1rem; }
+.memo li { margin: 0.1rem 0; }
+.memo .empty { color: var(--muted); font-style: italic; }
+.file-list { display: flex; flex-direction: column; gap: 0.45rem; max-height: 160px; overflow-y: auto; }
+.file-chip {
+  padding: 0.45rem 0.65rem; border-radius: 11px; background: var(--glass-2);
+  border: 1px solid var(--border); font-size: 0.8rem; animation: pop 0.28s ease;
+  display: flex; align-items: center; gap: 0.5rem; transition: transform 0.2s, background 0.2s;
+}
+.file-chip:hover { transform: translateX(3px); background: var(--glass-3); }
+.file-chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: 0 0 8px; }
+.file-chip .file-kind { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; color: var(--accent); flex: 0 0 16px; }
+.file-chip .file-kind .nlm-icon { width: 16px; height: 16px; }
+.file-chip .remove { margin-left: auto; border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 1rem; }
+.sync-card .sync-row { display: flex; gap: 0.4rem; margin-top: 0.45rem; }
+.sync-card input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 9px; padding: 0.4rem 0.55rem; background: rgba(0,0,0,0.2); color: var(--text); font-family: inherit; font-size: 0.78rem; }
+body.light .sync-card input { background: rgba(255,255,255,0.7); }
+
+/* Modals */
+.modal-backdrop { position: fixed; inset: 0; background: rgba(3,7,18,0.62); display: none; align-items: center; justify-content: center; z-index: 20; backdrop-filter: blur(6px); padding: 1rem; }
+.modal-backdrop.open { display: flex; animation: fadeIn 0.2s ease; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.modal {
+  width: 100%; max-width: 560px; background: var(--glass); border: 1px solid var(--border-strong);
+  border-radius: 24px; padding: 1.35rem 1.4rem; backdrop-filter: blur(28px);
+  box-shadow: var(--shadow); animation: rise 0.3s ease; max-height: 90vh; overflow-y: auto;
+}
+.modal { position: relative; }
+.modal h2 { margin: 0 0 0.9rem; font-size: 1.15rem; display: flex; align-items: center; gap: 0.5rem; }
+.modal-x { position: absolute; top: 0.9rem; right: 0.9rem; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border); background: var(--glass-2); color: var(--text); font-size: 1.2rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.modal-x:hover { background: var(--glass-3); }
+.modal .section-title { margin: 1rem 0 0.45rem; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.2px; color: var(--muted); font-weight: 700; }
+.settings-row { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.7rem; }
+.settings-row label { font-size: 0.8rem; color: var(--muted); }
+.settings-row select, .settings-row input[type=text], .settings-row input[type=email], .settings-row input[type=color], .settings-row textarea {
+  border: 1px solid var(--border); border-radius: 11px; padding: 0.52rem 0.65rem;
+  background: rgba(0,0,0,0.22); color: var(--text); outline: none; width: 100%; font-family: inherit; font-size: 0.88rem;
+}
+body.light .settings-row select, body.light .settings-row input, body.light .settings-row textarea { background: rgba(255,255,255,0.72); }
+.settings-row textarea { min-height: 120px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; line-height: 1.5; }
+.settings-row textarea.note-input { min-height: 92px; font-family: inherit; font-size: 0.86rem; line-height: 1.55; }
+.settings-row input[type=color] { height: 42px; padding: 0.18rem; cursor: pointer; }
+.btn.danger { background: rgba(251,113,133,0.14); border: 1px solid rgba(251,113,133,0.45); color: #fb7185; }
+.btn.danger:hover { background: rgba(251,113,133,0.24); box-shadow: 0 8px 20px rgba(251,113,133,0.18); }
+.danger-zone { border: 1px solid rgba(251,113,133,0.28); background: rgba(251,113,133,0.06); border-radius: 16px; padding: 0.8rem; }
+.mem-edit { display: flex; flex-direction: column; gap: 0.55rem; }
+.mem-section { border: 1px solid var(--border); border-radius: 14px; padding: 0.6rem; background: var(--glass-2); }
+.mem-section h4 { margin: 0 0 0.4rem; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.2px; color: var(--muted); }
+.mem-row { display: flex; gap: 0.35rem; margin-bottom: 0.35rem; }
+.mem-row input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 9px; padding: 0.42rem 0.55rem; background: rgba(0,0,0,0.2); color: var(--text); font-family: inherit; font-size: 0.82rem; }
+body.light .mem-row input { background: rgba(255,255,255,0.7); }
+.mem-row button { border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 8px; padding: 0 0.45rem; cursor: pointer; }
+.mem-add { border: 1px dashed var(--border-strong); background: transparent; color: var(--muted); border-radius: 9px; padding: 0.35rem 0.55rem; cursor: pointer; font-family: inherit; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 0.3rem; }
+.mem-add .nlm-icon { width: 13px; height: 13px; }
+.settings-row input[type=range] { width: 100%; accent-color: var(--accent); }
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.modal-actions { display: flex; gap: 0.55rem; margin-top: 1rem; }
+.modal-actions .btn { flex: 1; }
+.help { font-size: 0.74rem; color: var(--muted); line-height: 1.5; margin-top: 0.25rem; }
+.tag { display: inline-block; padding: 0.12rem 0.42rem; border-radius: 999px; background: var(--glass-3); border: 1px solid var(--border); font-size: 0.68rem; color: var(--muted); }
+
+/* Settings tabs and cards */
+.st-tabs {
+  display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.15rem 0 0.7rem; margin: 0.4rem 0 0.2rem;
+  border-bottom: 1px solid var(--border);
+}
+.st-tabs::-webkit-scrollbar { height: 6px; }
+.st-tabs::-webkit-scrollbar-track { background: transparent; }
+.st-tabs::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 6px; }
+.st-tabs::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+@supports not selector(::-webkit-scrollbar) {
+  .st-tabs { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+}
+.st-tab {
+  border: 1px solid var(--border); background: var(--glass-2); color: var(--muted);
+  border-radius: 999px; padding: 0.38rem 0.75rem; font-family: inherit; font-size: 0.78rem;
+  cursor: pointer; white-space: nowrap; transition: background 0.18s, color 0.18s, border-color 0.18s;
+}
+.st-tab:hover { background: var(--glass-3); color: var(--text); }
+.st-tab.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #04121f; border-color: transparent; font-weight: 600; }
+.st-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.st-panel { display: flex; flex-direction: column; gap: 0.15rem; }
+.st-panel[hidden] { display: none; }
+.st-panel .section-title:first-child { margin-top: 0.35rem; }
+.st-panel .settings-row, .st-panel .mem-section, .st-panel .danger-zone { background: var(--glass-2); border: 1px solid var(--border); border-radius: 14px; padding: 0.7rem 0.8rem; }
+.st-panel .settings-row { margin-bottom: 0.5rem; }
+#settingsModal .modal::-webkit-scrollbar, #chatSettingsModal .modal::-webkit-scrollbar { width: 10px; }
+#settingsModal .modal::-webkit-scrollbar-track, #chatSettingsModal .modal::-webkit-scrollbar-track { background: transparent; }
+#settingsModal .modal::-webkit-scrollbar-thumb, #chatSettingsModal .modal::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--border-strong) 65%, transparent);
+  border-radius: 999px; border: 3px solid transparent; background-clip: padding-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+  #settingsModal .modal, #chatSettingsModal .modal { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+}
+
+@media (max-width: 1080px) {
+  .app { grid-template-columns: 230px minmax(0,1fr); }
+  .right { display: none; }
+}
+@media (max-width: 820px) {
+  .app { grid-template-columns: 1fr; padding: 0.6rem; }
+  .sidebar { display: none; }
+  .center { border-radius: 18px; }
+  .status-pill { display: none; }
+  .tool-btn { width: 36px; height: 36px; }
+  .msg-main { max-width: 90%; }
+  .msg.user .msg-main { max-width: 90%; }
+  .avatar { width: 28px; height: 28px; flex-basis: 28px; }
+  .msg-bubble { padding: 0.65rem 0.8rem; }
+  #chat { padding: 1rem 0.85rem; }
+  .input-bar { padding: 0.7rem 0.75rem 0.85rem; gap: 0.4rem; }
+  .msg-actions { opacity: 1; transform: none; }
+}
+@media (max-width: 640px) {
+  #polishBtn { display: none; }
+  .input-bar .icon-btn { width: 40px; height: 40px; }
+}
+@media (max-width: 520px) {
+  .input-bar .icon-btn { width: 36px; height: 36px; }
+  .brand-text span { font-size: 0.66rem; }
+}
+/* ---- NimbleLM icon system ---- */
+.nlm-icon {
+  width: 20px; height: 20px; display: block; flex: 0 0 auto;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+  transition: transform 0.2s cubic-bezier(.2,.8,.2,1), opacity 0.2s;
+  pointer-events: none;
+}
+.icon-btn .nlm-icon { width: 20px; height: 20px; }
+.header-actions .nlm-icon { width: 18px; height: 18px; }
+.tool-btn .nlm-icon { width: 18px; height: 18px; }
+.btn .nlm-icon { width: 17px; height: 17px; stroke-width: 2; display: inline-block; vertical-align: -3px; margin-inline-end: 0.45rem; }
+.chat-item .chat-tools .nlm-icon { width: 14px; height: 14px; stroke-width: 2; }
+.chat-item .pin-mark .nlm-icon { width: 12px; height: 12px; }
+.msg-actions .nlm-icon { width: 13px; height: 13px; stroke-width: 2; }
+.plus-menu .nlm-icon, .chat-menu .nlm-icon { width: 17px; height: 17px; }
+.modal h2 .nlm-icon { width: 19px; height: 19px; }
+.modal-x .nlm-icon { width: 17px; height: 17px; stroke-width: 2.2; }
+.file-chip .remove .nlm-icon { width: 13px; height: 13px; stroke-width: 2.2; }
+.right h3 .nlm-icon { width: 14px; height: 14px; }
+.icon-btn:hover .nlm-icon { transform: scale(1.08); }
+.icon-btn:active .nlm-icon { transform: scale(0.94); }
+.icon-btn.active .nlm-icon { stroke: #04121f; }
+.icon-btn.stop .nlm-icon, #sendBtn.stop .nlm-icon { stroke: #fff; fill: #fff; }
+#polishBtn:hover .nlm-icon { transform: rotate(-8deg) scale(1.1); }
+.msg-actions button:active .nlm-icon { transform: rotate(-120deg); }
+.chat-menu button { display: flex; align-items: center; gap: 0.45rem; }
+.ai-badge { display: inline-flex; align-items: center; gap: 0.2rem; }
+.ai-badge .nlm-icon { width: 12px; height: 12px; }
+.chat-item .pin-mark { display: inline-flex; align-items: center; }
+.file-chip .remove { display: inline-flex; align-items: center; justify-content: center; }
+.avatar.assistant { background: transparent; border: none; padding: 0; }
+.avatar.assistant img { width: 100%; height: 100%; border-radius: 11px; object-fit: contain; padding: 2px; }
+@media (prefers-reduced-motion: reduce) { .nlm-icon { transition: none; } }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" id="nlm-sprite" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+  <symbol id="nlm-plus" viewBox="0 0 24 24"><path d="M12 5.9v12.2M5.9 12h12.2"/></symbol>
+  <symbol id="nlm-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4"/><path d="M12 3.8c2.5 2.6 3.9 5.3 3.9 8.2s-1.4 5.6-3.9 8.2c-2.5-2.6-3.9-5.3-3.9-8.2s1.4-5.6 3.9-8.2Z"/><circle cx="12" cy="3.8" r="1.4" fill="var(--accent)" stroke="none"/></symbol>
+  <symbol id="nlm-sparkle" viewBox="0 0 24 24"><path d="M11 4.3c.95 3.4 2.4 4.85 5.8 5.8-3.4.95-4.85 2.4-5.8 5.8-.95-3.4-2.4-4.85-5.8-5.8 3.4-.95 4.85-2.4 5.8-5.8Z"/><path d="M17.6 14.9c.45 1.6 1.15 2.3 2.75 2.75-1.6.45-2.3 1.15-2.75 2.75-.45-1.6-1.15-2.3-2.75-2.75 1.6-.45 2.3-1.15 2.75-2.75Z" fill="var(--accent)" stroke="none"/></symbol>
+  <symbol id="nlm-send" viewBox="0 0 24 24"><path d="M20.4 3.6 4.1 10.3a.62.62 0 0 0 .05 1.16l6.26 2.13 2.13 6.26a.62.62 0 0 0 1.16.05L20.4 3.6Z"/><path d="M20.4 3.6 10.4 13.6"/><circle cx="10.4" cy="13.6" r="1.3" fill="var(--accent)" stroke="none"/></symbol>
+  <symbol id="nlm-stop" viewBox="0 0 24 24"><rect x="7.2" y="7.2" width="9.6" height="9.6" rx="2.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="nlm-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6"/></symbol>
+  <symbol id="nlm-moon" viewBox="0 0 24 24"><path d="M20 14.4A8.2 8.2 0 0 1 9.6 4a8.2 8.2 0 1 0 10.4 10.4Z"/></symbol>
+  <symbol id="nlm-settings" viewBox="0 0 24 24"><path d="M19.2 13.2a7.4 7.4 0 0 0 0-2.4l2-1.5-2-3.4-2.3.9a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5a7.4 7.4 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-.9a7.6 7.6 0 0 0 2 1.2L9.5 21h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5Z"/><circle cx="12" cy="12" r="2.7"/></symbol>
+  <symbol id="nlm-sliders" viewBox="0 0 24 24"><path d="M4 7.3h8.6M17.4 7.3H20M4 16.7h2.6M11.4 16.7H20"/><circle cx="15" cy="7.3" r="2.4"/><circle cx="9" cy="16.7" r="2.4" fill="var(--accent)" stroke="none"/></symbol>
+  <symbol id="nlm-chat" viewBox="0 0 24 24"><path d="M20.3 11.7a7.7 7.7 0 0 1-8.3 7.7 8.5 8.5 0 0 1-3.7-.9L4 20.3l1.8-4.3a8.5 8.5 0 0 1-.9-3.7 7.7 7.7 0 0 1 7.7-8.3h.5a7.7 7.7 0 0 1 7.2 7.2v.5Z"/><circle cx="9.2" cy="11.9" r="1.05" fill="var(--accent)" stroke="none"/><circle cx="12" cy="11.9" r="1.05" fill="var(--accent)" stroke="none"/><circle cx="14.8" cy="11.9" r="1.05" fill="var(--accent)" stroke="none"/></symbol>
+  <symbol id="nlm-pin" viewBox="0 0 24 24"><path d="M9.4 3.4h5.2l-.85 5.2 3.4 3.4a1.1 1.1 0 0 1-.78 1.88H7.63a1.1 1.1 0 0 1-.78-1.88l3.4-3.4L9.4 3.4Z"/><path d="M12 13.9v6.7"/></symbol>
+  <symbol id="nlm-pin-filled" viewBox="0 0 24 24"><path d="M9.4 3.4h5.2l-.85 5.2 3.4 3.4a1.1 1.1 0 0 1-.78 1.88H7.63a1.1 1.1 0 0 1-.78-1.88l3.4-3.4L9.4 3.4Z" fill="var(--accent)" stroke="none"/><path d="M12 13.9v6.7" stroke="var(--accent)"/></symbol>
+  <symbol id="nlm-more" viewBox="0 0 24 24"><circle cx="5.6" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="var(--accent)" stroke="none"/><circle cx="18.4" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="nlm-image" viewBox="0 0 24 24"><rect x="3.4" y="4.9" width="17.2" height="14.2" rx="3.2"/><path d="m4.2 17.2 4.3-4.3a2.1 2.1 0 0 1 2.97 0l4.9 4.9"/><path d="m13.9 15.4 1.5-1.5a2.1 2.1 0 0 1 2.97 0l1.9 1.9"/><circle cx="8.9" cy="9.6" r="1.5" fill="var(--accent)" stroke="none"/></symbol>
+  <symbol id="nlm-file" viewBox="0 0 24 24"><path d="M14.1 3.4H7.9A2.5 2.5 0 0 0 5.4 5.9v12.2a2.5 2.5 0 0 0 2.5 2.5h8.2a2.5 2.5 0 0 0 2.5-2.5V8.1l-4.5-4.7Z"/><path d="M14 3.5v4.7h4.6"/><path d="M8.9 13.4h6.2"/><path d="M8.9 16.6h4" stroke="var(--accent)"/></symbol>
+  <symbol id="nlm-close" viewBox="0 0 24 24"><path d="M6.6 6.6 17.4 17.4M17.4 6.6 6.6 17.4"/></symbol>
+  <symbol id="nlm-copy" viewBox="0 0 24 24"><rect x="9.2" y="9.2" width="11" height="11" rx="2.6"/><path d="M6.4 14.8H5.6a2.4 2.4 0 0 1-2.4-2.4V5.6a2.4 2.4 0 0 1 2.4-2.4h6.8a2.4 2.4 0 0 1 2.4 2.4v.8"/></symbol>
+  <symbol id="nlm-edit" viewBox="0 0 24 24"><path d="M16.4 3.9a2.2 2.2 0 0 1 3.1 3.1L8.3 18.2l-4.1 1 1-4.1L16.4 3.9Z"/><path d="M12.6 20.4h7.6" stroke="var(--accent)"/></symbol>
+  <symbol id="nlm-regen" viewBox="0 0 24 24"><path d="M20.3 12a8.3 8.3 0 1 1-2.8-6.2"/><path d="M20.3 4v5.2h-5.2"/></symbol>
+  <symbol id="nlm-trash" viewBox="0 0 24 24"><path d="M4.6 6.6h14.8"/><path d="M9.2 6.6V5.1a1.7 1.7 0 0 1 1.7-1.7h2.2a1.7 1.7 0 0 1 1.7 1.7v1.5"/><path d="M17.6 6.6v12.3a1.8 1.8 0 0 1-1.8 1.8H8.2a1.8 1.8 0 0 1-1.8-1.8V6.6"/><path d="M10.4 10.6v5.8M13.6 10.6v5.8"/></symbol>
+  <symbol id="nlm-export" viewBox="0 0 24 24"><path d="M12 3.6v10.6"/><path d="m7.8 10 4.2 4.2 4.2-4.2"/><path d="M4.4 16.4v2a2.2 2.2 0 0 0 2.2 2.2h10.8a2.2 2.2 0 0 0 2.2-2.2v-2"/></symbol>
+  <symbol id="nlm-import" viewBox="0 0 24 24"><path d="M12 14.2V3.6"/><path d="m7.8 7.8 4.2-4.2 4.2 4.2"/><path d="M4.4 16.4v2a2.2 2.2 0 0 0 2.2 2.2h10.8a2.2 2.2 0 0 0 2.2-2.2v-2"/></symbol>
+  <symbol id="nlm-sync" viewBox="0 0 24 24"><path d="M20.2 11.2a8.2 8.2 0 0 0-14-4.6L3.8 9"/><path d="M3.8 12.8a8.2 8.2 0 0 0 14 4.6l2.4-2.4"/><path d="M3.8 4.4V9h4.6M20.2 19.6V15h-4.6"/></symbol>
+  <symbol id="nlm-memory" viewBox="0 0 24 24"><rect x="6.4" y="6.4" width="11.2" height="11.2" rx="3"/><path d="M9.6 3.4v3M14.4 3.4v3M9.6 17.6v3M14.4 17.6v3M3.4 9.6h3M3.4 14.4h3M17.6 9.6h3M17.6 14.4h3"/><circle cx="12" cy="12" r="2.1" fill="var(--accent)" stroke="none"/></symbol>
+  <symbol id="nlm-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m15.6 15.6 4.6 4.6"/></symbol>
+  <symbol id="nlm-check" viewBox="0 0 24 24"><path d="m4.8 12.6 4.6 4.6 9.8-10.4"/></symbol>
+  <symbol id="nlm-user" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.9"/><path d="M4.6 20.4a7.4 7.4 0 0 1 14.8 0"/></symbol>
+  <symbol id="nlm-node" viewBox="0 0 24 24"><path d="M7.2 8.4 16.8 6M7.2 8.4l5 8.6M16.8 6l-4.6 11"/><circle cx="7.2" cy="8.4" r="2.2" fill="currentColor" stroke="none"/><circle cx="16.8" cy="6" r="2.2" fill="currentColor" stroke="none"/><circle cx="12.2" cy="17" r="2.2" fill="var(--accent)" stroke="none"/></symbol>
+  <symbol id="nlm-bolt" viewBox="0 0 24 24"><path d="M13.2 2.8 5.4 13.2h5.4l-.8 8 7.8-10.4h-5.4l.8-8Z"/></symbol>
+  <symbol id="nlm-chart" viewBox="0 0 24 24"><path d="M4.2 19.8h15.6"/><path d="M7.4 19.8v-5.6M12 19.8v-9.4M16.6 19.8v-7"/><circle cx="12" cy="10.4" r="1.4" fill="var(--accent)" stroke="none"/></symbol>
+  <symbol id="nlm-cpu" viewBox="0 0 24 24"><rect x="6.4" y="6.4" width="11.2" height="11.2" rx="2.4"/><rect x="9.9" y="9.9" width="4.2" height="4.2" rx="1.2" stroke="var(--accent)"/><path d="M9.6 3.4v3M14.4 3.4v3M9.6 17.6v3M14.4 17.6v3M3.4 9.6h3M3.4 14.4h3M17.6 9.6h3M17.6 14.4h3"/></symbol>
+  <symbol id="nlm-model" viewBox="0 0 24 24"><path d="M12 3.2 20.4 7.6v8.8L12 20.8 3.6 16.4V7.6L12 3.2Z"/><path d="m3.6 7.6 8.4 4.4 8.4-4.4M12 12v8.8"/><circle cx="12" cy="12" r="1.3" fill="var(--accent)" stroke="none"/></symbol>
+</svg>
+<div class="bg-blobs"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+
+<div class="app">
+  <aside class="panel sidebar">
+    <div class="brand">
+      <img class="logo" src="logo-mark.png" alt="NimbleLM logo">
+      <div class="brand-text"><strong>Nimble<span class="lm">LM</span></strong><span>small model <span class="lm">studio</span></span></div>
+    </div>
+    <div class="list" id="chatList">
+      <div class="chat-item active">New chat</div>
+    </div>
+    <footer>
+      <button class="btn" onclick="newChat()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-plus"/></svg>New chat</button>
+      <button class="btn secondary" onclick="openSettings()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sliders"/></svg>Settings</button>
+    </footer>
+  </aside>
+
+  <section class="panel center">
+    <header>
+      <input id="chatTitle" value="New chat" aria-label="Chat title" />
+      <span class="status-pill"><span class="status-dot"></span><span id="modelStatus">NimbleLM</span></span>
+      <div class="mode-switch" role="group" aria-label="Chat mode">
+        <button class="mode-btn active" id="modeChat" aria-pressed="true" onclick="setChatMode('chat')">Chat</button>
+        <button class="mode-btn" id="modeAgent" aria-pressed="false" onclick="setChatMode('agent')">Agent</button>
+      </div>
+      <button class="mode-btn" id="optBtn" aria-pressed="false" title="Optimized mode: tuned llama-server with flash attention and two slots" onclick="toggleOptimizedMode()">Optimized</button>
+      <div class="header-actions">
+        <button class="icon-btn" id="themeBtn" title="Switch to light mode" aria-label="Switch to light mode" aria-pressed="false" onclick="toggleTheme()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sun"/></svg></button>
+        <button class="icon-btn" title="Settings" aria-label="Settings" onclick="openSettings()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-settings"/></svg></button>
+      </div>
+    </header>
+    <div id="chat" aria-live="polite"></div>
+    <div id="approvalBar" class="approval-bar" hidden></div>
+    <div class="input-bar">
+      <button class="icon-btn" id="plusBtn" title="Attach or settings" aria-label="Attach or settings" aria-haspopup="menu" onclick="togglePlusMenu()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-plus"/></svg></button>
+      <button class="icon-btn tool-btn" id="webBtn" title="Web search" aria-label="Web search" aria-pressed="false" onclick="toggleWebMode()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-globe"/></svg></button>
+      <input type="file" id="fileInput" hidden multiple accept="image/*" onchange="handleFiles(this.files, 'image')">
+      <input type="file" id="docInput" hidden multiple onchange="handleFiles(this.files, 'auto')">
+      <textarea id="prompt" placeholder="Message NimbleLM…" title="Enter to send · Shift+Enter for a new line" rows="1"></textarea>
+      <button class="icon-btn" id="sendBtn" title="Send" aria-label="Send" onclick="handleSendClick()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-send"/></svg></button>
+    </div>
+    <div class="composer-hint" id="composerHint">Local model · any language · chat stays in this browser</div>
+  </section>
+
+  <aside class="right">
+    <div class="panel">
+      <h3><span style="display:inline-flex;align-items:center;gap:0.35rem"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-memory"/></svg>AI memory</span><span style="display:flex;gap:0.3rem;"><button class="btn small secondary" onclick="refineMemory()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sparkle"/></svg>Refine</button><button class="btn small danger" onclick="confirmClearMemory()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-trash"/></svg>Clear</button></span></h3>
+      <div class="memo" id="memo"></div>
+    </div>
+    <div class="panel">
+      <h3><span style="display:inline-flex;align-items:center;gap:0.35rem"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-file"/></svg>Attachments</span></h3>
+      <div class="file-list" id="fileList"></div>
+      <div class="help">Images are resized to 1280 px before upload. Text files are cut at 20,000 characters.</div>
+    </div>
+    <div class="panel">
+      <h3><span style="display:inline-flex;align-items:center;gap:0.35rem"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-node"/></svg>Agent</span></h3>
+      <div class="help">Tool calls ask for approval when risk is set to Ask.</div>
+      <div id="agentSummary" class="help">Loading approvals...</div>
+      <div class="sync-row">
+        <button class="btn small secondary" style="flex:1" onclick="openSettings(); switchSettingsTab('agent'); refreshApprovals();"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sliders"/></svg>Manage</button>
+      </div>
+    </div>
+    <div class="panel sync-card">
+      <h3><span style="display:inline-flex;align-items:center;gap:0.35rem"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sync"/></svg>Sync</span><span class="tag">local</span></h3>
+      <div class="help">Keep a copy of your chat and memory. Cloud sync is not connected.</div>
+      <div class="sync-row">
+        <button class="btn small secondary" style="flex:1" onclick="exportData()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-export"/></svg>Export</button>
+        <button class="btn small secondary" style="flex:1" onclick="document.getElementById('importFile').click()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-import"/></svg>Import</button>
+      </div>
+      <input type="file" id="importFile" hidden accept="application/json" onchange="importData(this.files)">
+    </div>
+  </aside>
+</div>
+<div class="plus-menu" id="plusMenu">
+  <button onclick="document.getElementById('fileInput').click(); closePlusMenu();"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-image"/></svg>Attach image</button>
+  <button onclick="document.getElementById('docInput').click(); closePlusMenu();"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-file"/></svg>Attach text file</button>
+  <div class="sep"></div>
+  <button onclick="openChatSettings(); closePlusMenu();"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-chat"/></svg>Chat settings</button>
+  <button onclick="openSettings(); closePlusMenu();"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sliders"/></svg>App settings</button>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- App settings -->
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal">
+    <h2><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-settings"/></svg>Settings</h2>
+    <button class="modal-x" onclick="closeSettings()" aria-label="Close settings"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-close"/></svg></button>
+    <div class="st-tabs" role="tablist" aria-label="Settings sections">
+      <button class="st-tab active" role="tab" aria-selected="true" data-st="general" onclick="switchSettingsTab('general')">General</button>
+      <button class="st-tab" role="tab" aria-selected="false" data-st="models" onclick="switchSettingsTab('models')">Models</button>
+      <button class="st-tab" role="tab" aria-selected="false" data-st="intelligence" onclick="switchSettingsTab('intelligence')">Intelligence</button>
+      <button class="st-tab" role="tab" aria-selected="false" data-st="agent" onclick="switchSettingsTab('agent')">Agent</button>
+      <button class="st-tab" role="tab" aria-selected="false" data-st="filesvoice" onclick="switchSettingsTab('filesvoice')">Files & Voice</button>
+      <button class="st-tab" role="tab" aria-selected="false" data-st="search" onclick="switchSettingsTab('search')">Search</button>
+      <button class="st-tab" role="tab" aria-selected="false" data-st="skills" onclick="switchSettingsTab('skills')">Skills</button>
+      <button class="st-tab" role="tab" aria-selected="false" data-st="mcp" onclick="switchSettingsTab('mcp')">MCP</button>
+      <button class="st-tab" role="tab" aria-selected="false" data-st="appearance" onclick="switchSettingsTab('appearance')">Appearance</button>
+      <button class="st-tab" role="tab" aria-selected="false" data-st="memory" onclick="switchSettingsTab('memory')">Memory</button>
+      <button class="st-tab" role="tab" aria-selected="false" data-st="privacy" onclick="switchSettingsTab('privacy')">Privacy</button>
+      <button class="st-tab" role="tab" aria-selected="false" data-st="sync" onclick="switchSettingsTab('sync')">Sync</button>
+    </div>
+    <div class="st-panel" data-st="general">
+    <div class="section-title">Profile</div>
+    <div class="row-2">
+      <div class="settings-row"><label>Display name</label><input type="text" id="profileName" placeholder="Your name"></div>
+      <div class="settings-row"><label>Account label</label><input type="text" id="profileAccount" placeholder="Local account"></div>
+    </div>
+    </div>
+    <div class="st-panel" data-st="models" hidden>
+      <div class="section-title">Models</div>
+      <div class="settings-row"><label>Default model</label><select id="defaultModelSelect"></select></div>
+      <div class="help" id="modelCaps">Loading model capabilities...</div>
+      <div class="modal-actions"><button class="btn secondary" onclick="refreshModels()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sync"/></svg>Refresh</button></div>
+    </div>
+    <div class="st-panel" data-st="intelligence" hidden>
+      <div class="section-title">Intelligence</div>
+      <div class="settings-row"><label>Show reasoning</label>
+        <select id="reasoningSelect" onchange="applyReasoning(this.value)">
+          <option value="off">Off</option><option value="summary">Summary</option><option value="full">Full</option>
+        </select>
+      </div>
+      <div class="settings-row"><label>Speculative mode</label>
+        <select id="speculativeSelect" onchange="applySpeculative(this.value)">
+          <option value="auto">Auto</option><option value="off">Off</option>
+        </select>
+      </div>
+      <div class="settings-row"><label>Search activity detail</label>
+        <select id="searchDetailSelect" onchange="applySearchDetail(this.value)">
+          <option value="true">Detailed</option><option value="false">Compact</option>
+        </select>
+      </div>
+    </div>
+    <div class="st-panel" data-st="agent" hidden>
+      <div class="section-title">Agent</div>
+      <div class="settings-row"><label>Agent mode</label>
+        <select id="agentRiskSelect" onchange="applyAgentRisk(this.value)">
+          <option value="ask">Ask before risky tools</option><option value="auto">Auto-run</option><option value="deny">Deny risky tools</option>
+        </select>
+      </div>
+      <div class="section-title">Create task</div>
+      <div class="settings-row"><label>Task</label><textarea id="agentTaskInput" rows="2" placeholder="Describe what the agent should do"></textarea></div>
+      <div class="modal-actions"><button class="btn" onclick="createAgentTask()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-plus"/></svg>Create task</button></div>
+      <div class="section-title">Tasks</div>
+      <div id="agentTasksList" class="mem-edit"></div>
+      <div class="section-title">Task events</div>
+      <div id="agentEvents" class="mem-edit"></div>
+      <div class="section-title">Run a tool on active task</div>
+      <div class="settings-row"><label>Tool name</label><input type="text" id="agentToolName" placeholder="fs.read_file"></div>
+      <div class="settings-row"><label>Arguments (JSON)</label><textarea id="agentToolArgs" rows="2" placeholder='{"path":"note.txt"}'></textarea></div>
+      <div class="modal-actions"><button class="btn secondary" onclick="runAgentTool()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-bolt"/></svg>Run tool</button></div>
+      <div id="agentToolResult" class="mem-edit"></div>
+      <div class="section-title">Pending approvals</div>
+      <div id="approvalsList" class="mem-edit"></div>
+      <div class="modal-actions"><button class="btn secondary" onclick="refreshApprovals()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sync"/></svg>Refresh</button></div>
+    </div>
+    <div class="st-panel" data-st="filesvoice" hidden>
+      <div class="section-title">Files & Voice</div>
+      <div class="settings-row"><label>Voice language</label><input type="text" id="voiceLangInput" placeholder="auto"></div>
+      <div class="settings-row"><label>STT backend</label>
+        <select id="sttBackendSelect">
+          <option value="auto">Auto</option><option value="faster-whisper">faster-whisper</option><option value="whisper.cpp">whisper.cpp</option>
+        </select>
+      </div>
+      <div class="settings-row"><label>STT model</label><input type="text" id="sttModelInput" placeholder="base"></div>
+      <div class="help">Voice uses local Whisper when available; otherwise browser Web Speech.</div>
+    </div>
+    <div class="st-panel" data-st="search" hidden>
+      <div class="section-title">Search</div>
+      <div class="settings-row"><label>Web search</label>
+        <select id="webSearchToggle">
+          <option value="on">Enabled</option><option value="off">Disabled</option>
+        </select>
+      </div>
+      <div class="help">Web search runs through the local gateway.</div>
+    </div>
+    <div class="st-panel" data-st="skills" hidden>
+      <div class="section-title">Skills</div>
+      <div id="skillsList" class="mem-edit"></div>
+      <div class="modal-actions"><button class="btn secondary" onclick="refreshSkills()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sync"/></svg>Refresh</button></div>
+    </div>
+    <div class="st-panel" data-st="mcp" hidden>
+      <div class="section-title">MCP servers</div>
+      <div id="mcpList" class="mem-edit"></div>
+      <div class="modal-actions"><button class="btn secondary" onclick="refreshMcp()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sync"/></svg>Refresh</button></div>
+    </div>
+    <div class="st-panel" data-st="privacy" hidden>
+      <div class="section-title">Privacy</div>
+      <div class="help">Audit log and local data. Nothing leaves this machine by default.</div>
+      <div class="modal-actions">
+        <button class="btn secondary" onclick="exportData()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-export"/></svg>Export</button>
+        <button class="btn danger" onclick="confirmClearMemory()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-trash"/></svg>Clear memory</button>
+      </div>
+    </div>
+    <div class="st-panel" data-st="appearance" hidden>
+    <div class="section-title">Appearance</div>
+    <div class="row-2">
+      <div class="settings-row"><label>Theme</label>
+        <select id="themeSelect" onchange="applyTheme(this.value)">
+          <option value="dark">Dark glass</option><option value="light">Light glass</option>
+        </select>
+      </div>
+      <div class="settings-row"><label>Accent color</label><input type="color" id="accentColor" value="#38bdf8" onchange="applyAccent(this.value)"></div>
+    </div>
+    <div class="settings-row"><label>Text size</label><input type="range" id="fontScale" min="0.85" max="1.25" step="0.05" value="1" oninput="applyFontScale(this.value)"></div>
+    <div class="settings-row"><label>Color theme</label>
+      <select id="paletteSelect" onchange="applyPalette(this.value)">
+        <option value="aurora">Aurora (blue + purple)</option>
+        <option value="ocean">Ocean (blue + cyan)</option>
+        <option value="sunset">Sunset (orange + pink)</option>
+        <option value="rose">Rose (pink + purple)</option>
+        <option value="forest">Forest (green + teal)</option>
+        <option value="mono">Mono (soft gray)</option>
+        <option value="custom">Custom accent</option>
+      </select>
+    </div>
+    </div>
+    <div class="st-panel" data-st="memory" hidden>
+    <div class="section-title">AI memory / حافظه هوش مصنوعی</div>
+    <div class="mem-edit" id="memoryEditorUI"></div>
+    <textarea id="memoryEditor" hidden></textarea>
+    <div class="help">Add only facts the user stated. The AI reads this before every reply and never invents new items.</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="saveSettingsModal()">Save</button>
+      <button class="btn secondary" onclick="refineMemory()">Refine with AI</button>
+      <button class="btn ghost" onclick="closeSettings()">Close</button>
+    </div>
+    <div class="st-panel" data-st="sync" hidden>
+    <div class="section-title">Sync</div>
+    <div class="settings-row"><label>Sync ID (share to move this chat)</label><input type="text" id="syncId" readonly></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="copySyncId()">Copy ID</button>
+      <button class="btn secondary" onclick="exportData()">Export file</button>
+      <button class="btn secondary" onclick="document.getElementById('importFile').click()">Import file</button>
+    </div>
+    <div class="help">Local sync uses a file or the ID. You can also connect your own cloud endpoint below.</div>
+    <div class="section-title">Cloud account sync</div>
+    <div class="settings-row"><label>Sync endpoint</label><input type="text" id="cloudEndpoint" placeholder="https://your-server.example/sync"></div>
+    <div class="settings-row"><label>Sync token (optional)</label><input type="text" id="cloudToken" placeholder="Bearer token"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="cloudPush()">Upload</button>
+      <button class="btn secondary" onclick="cloudPull()">Download</button>
+    </div>
+    <div class="help">Upload sends your chat and memory as JSON. Download reads the same sync ID back. The endpoint must accept POST and GET. Leave empty to use local files only.</div>
+    <div class="section-title">Danger zone / منطقه خطر</div>
+    <div class="danger-zone">
+      <div class="help">These actions remove data. They ask for confirmation first.</div>
+      <div class="modal-actions">
+        <button class="btn danger" onclick="confirmClearMemory()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-trash"/></svg>Clear memory</button>
+      </div>
+    </div>
+    </div>
+  </div>
+</div>
+
+<!-- Chat settings -->
+<div class="modal-backdrop" id="chatSettingsModal">
+  <div class="modal">
+    <h2><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-chat"/></svg>Chat settings</h2>
+    <button class="modal-x" onclick="closeChatSettings()" aria-label="Close chat settings"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-close"/></svg></button>
+    <div class="settings-row"><label>Model</label><select id="modelSelect"></select></div>
+    <div class="settings-row"><label>Thinking (reasoning effort)</label>
+      <select id="effortSelect">
+        <option value="off">Off</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+      </select>
+    </div>
+    <div class="section-title">Reply</div>
+    <div class="row-2">
+      <div class="settings-row"><label>Reply language / زبان پاسخ</label>
+        <select id="replyLanguage">
+          <option value="auto">Auto (same as user)</option>
+          <option value="fa">Persian / فارسی</option>
+          <option value="en">English</option>
+          <option value="ar">Arabic / العربية</option>
+          <option value="tr">Turkish / Türkçe</option>
+        </select>
+      </div>
+      <div class="settings-row"><label>Reply style / سبک پاسخ</label>
+        <select id="replyStyle">
+          <option value="balanced">Balanced</option>
+          <option value="concise">Concise</option>
+          <option value="detailed">Detailed</option>
+          <option value="code">Code first</option>
+        </select>
+      </div>
+    </div>
+    <div class="settings-row"><label>Custom instructions / دستورهای دلخواه</label><textarea id="customInstructions" class="note-input" placeholder="For example: answer in short paragraphs. Use Persian for explanations and English for code."></textarea></div>
+    <div class="section-title">Intelligence</div>
+    <div class="help">Prompt optimization is automatic and runs on the gateway. Your text stays as you typed it; only the model receives the structured copy.</div>
+    <div class="settings-row"><label>Reasoning panel / پنل استدلال</label>
+      <select id="showReasoningSelect">
+        <option value="off">Off</option><option value="summary">Summary</option><option value="model">Model-provided reasoning</option>
+      </select>
+    </div>
+    <div class="section-title">Speed</div>
+    <div class="settings-row"><label>Speculative decoding</label>
+      <select id="speculativeMode">
+        <option value="auto">Auto</option><option value="off">Off</option>
+      </select>
+    </div>
+    <div class="help">A draft model is selected automatically when you pull one. No setup needed.</div>
+    <div class="help">NimbleLM detects Persian script and answers in Persian automatically. The local model may still mix languages on long replies.</div>
+    <div class="modal-actions"><button class="btn" onclick="closeChatSettings()">Done</button></div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'nimblelm_chat_history';
+const SETTINGS_KEY = 'nimblelm_ui_settings';
+const MEMORY_KEY = 'nimblelm_ai_memory';
+const PROFILE_KEY = 'nimblelm_profile';
+const TITLE_KEY = 'nimblelm_chat_title';
+const TITLE_MANUAL_KEY = 'nimblelm_chat_title_manual';
+const CHATS_KEY = 'nimblelm_chats';
+const ACTIVE_CHAT_KEY = 'nimblelm_active_chat';
+
+const EMPTY_MEMORY = { facts: [], preferences: [], decisions: [], constraints: [] };
+
+function newChatId() { return 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6); }
+function icon(name, cls) {
+  return '<svg class="nlm-icon' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#' + name + '"/></svg>';
+}
+function readChats() {
+  const saved = safeParse(localStorage.getItem(CHATS_KEY) || '[]', []);
+  if (Array.isArray(saved) && saved.length) return saved;
+  const legacy = safeParse(localStorage.getItem(STORAGE_KEY) || '[]', []);
+  return [{
+    id: newChatId(),
+    title: localStorage.getItem(TITLE_KEY) || 'New chat',
+    messages: Array.isArray(legacy) ? legacy : [],
+    manual: localStorage.getItem(TITLE_MANUAL_KEY) === '1',
+    updatedAt: Date.now()
+  }];
+}
+function normalizeChats(list) {
+  return (Array.isArray(list) ? list : []).map(chat => ({
+    ...chat,
+    messages: Array.isArray(chat.messages) ? chat.messages : [],
+    pinned: !!chat.pinned
+  }));
+}
+let chats = normalizeChats(readChats());
+let activeChatId = localStorage.getItem(ACTIVE_CHAT_KEY) || chats[0].id;
+if (!chats.some(c => c.id === activeChatId)) activeChatId = chats[0].id;
+function activeChat() { return chats.find(c => c.id === activeChatId) || chats[0]; }
+let messages = activeChat().messages || [];
+if (!Array.isArray(messages)) messages = [];
+let attachedFiles = [];
+let aiMemory = loadMemory();
+let editingIndex = null;
+let isStreaming = false;
+let abortController = null;
+let titleManual = !!activeChat().manual;
+let lastTitle = activeChat().title || 'New chat';
+let webMode = localStorage.getItem('nimblelm_web_mode') === '1';
+let chatMode = localStorage.getItem('nimblelm_chat_mode') === 'agent' ? 'agent' : 'chat';
+let toastTimer = null;
+localStorage.setItem(CHATS_KEY, JSON.stringify(chats));
+localStorage.setItem(ACTIVE_CHAT_KEY, activeChatId);
+
+const savedSettings = safeParse(localStorage.getItem(SETTINGS_KEY) || '{}', {});
+if (savedSettings.theme) document.body.classList.toggle('light', savedSettings.theme === 'light');
+if (savedSettings.fontScale) applyFontScale(savedSettings.fontScale, false);
+applyTheme(savedSettings.theme === 'light' ? 'light' : 'dark', false);
+
+function safeParse(text, fallback) {
+  try { return JSON.parse(text); } catch (e) { return fallback; }
+}
+function saveChats() {
+  localStorage.setItem(CHATS_KEY, JSON.stringify(chats));
+  localStorage.setItem(ACTIVE_CHAT_KEY, activeChatId);
+}
+function showToast(message) {
+  const toast = document.getElementById('toast');
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+}
+function saveCurrentChat() {
+  const chat = activeChat();
+  if (!chat) return;
+  chat.messages = messages;
+  chat.title = document.getElementById('chatTitle')?.value.trim() || 'New chat';
+  chat.manual = titleManual;
+  chat.updatedAt = Date.now();
+  saveChats();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+  localStorage.setItem(TITLE_KEY, chat.title);
+  if (titleManual) localStorage.setItem(TITLE_MANUAL_KEY, '1'); else localStorage.removeItem(TITLE_MANUAL_KEY);
+  renderChatList();
+}
+function renderChatList() {
+  const list = document.getElementById('chatList');
+  if (!list) return;
+  list.innerHTML = '';
+  const sorted = [...chats].sort((a, b) => {
+    if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+    return (b.updatedAt || 0) - (a.updatedAt || 0);
+  });
+  for (const chat of sorted) {
+    const item = document.createElement('div');
+    item.className = 'chat-item' + (chat.id === activeChatId ? ' active' : '') + (chat.pinned ? ' pinned' : '');
+    item.title = chat.title || 'New chat';
+    const label = document.createElement('span');
+    label.className = 'chat-label';
+    label.textContent = chat.title || 'New chat';
+    item.appendChild(label);
+    if (chat.pinned) {
+      const mark = document.createElement('span');
+      mark.className = 'pin-mark';
+      mark.innerHTML = icon('nlm-pin-filled');
+      mark.title = 'Pinned';
+      item.appendChild(mark);
+    }
+    const tools = document.createElement('span');
+    tools.className = 'chat-tools';
+    const pin = document.createElement('button');
+    pin.innerHTML = icon('nlm-pin');
+    pin.title = chat.pinned ? 'Unpin chat' : 'Pin chat';
+    pin.setAttribute('aria-label', pin.title);
+    pin.onclick = (e) => { e.stopPropagation(); togglePin(chat.id); };
+    const more = document.createElement('button');
+    more.innerHTML = icon('nlm-more');
+    more.title = 'Chat menu';
+    more.setAttribute('aria-label', 'Chat menu');
+    more.setAttribute('aria-haspopup', 'menu');
+    more.onclick = (e) => { e.stopPropagation(); openChatMenu(chat, e.currentTarget); };
+    tools.appendChild(pin);
+    tools.appendChild(more);
+    item.appendChild(tools);
+    item.onclick = () => selectChat(chat.id);
+    list.appendChild(item);
+  }
+}
+function openChatMenu(chat, anchor) {
+  closeChatMenu();
+  const menu = document.createElement('div');
+  menu.className = 'chat-menu';
+  menu.id = 'chatMenu';
+  const add = (label, fn, cls, ico) => {
+    const button = document.createElement('button');
+    button.innerHTML = icon(ico) + '<span>' + label + '</span>';
+    button.onclick = () => { closeChatMenu(); fn(); };
+    if (cls) button.className = cls;
+    menu.appendChild(button);
+  };
+  add(chat.pinned ? 'Unpin' : 'Pin', () => togglePin(chat.id), '', 'nlm-pin');
+  add('Rename', () => renameChat(chat.id), '', 'nlm-edit');
+  add('Delete', () => deleteChat(chat.id), 'danger', 'nlm-trash');
+  document.body.appendChild(menu);
+  const rect = anchor.getBoundingClientRect();
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  let left = Math.min(window.innerWidth - width - 8, rect.right - width);
+  let top = rect.bottom + 6;
+  if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 6);
+  menu.style.left = Math.max(8, left) + 'px';
+  menu.style.top = top + 'px';
+}
+function closeChatMenu() {
+  document.getElementById('chatMenu')?.remove();
+}
+function togglePin(id) {
+  const chat = chats.find(c => c.id === id);
+  if (!chat) return;
+  chat.pinned = !chat.pinned;
+  saveChats();
+  renderChatList();
+  showToast(chat.pinned ? 'Chat pinned.' : 'Chat unpinned.');
+}
+function renameChat(id) {
+  const chat = chats.find(c => c.id === id);
+  if (!chat) return;
+  const title = prompt('Chat name', chat.title || 'New chat');
+  if (title === null) return;
+  const clean = title.trim().slice(0, 80);
+  if (!clean) return;
+  chat.title = clean;
+  chat.manual = true;
+  if (id === activeChatId) {
+    titleManual = true;
+    lastTitle = clean;
+    document.getElementById('chatTitle').value = clean;
+  }
+  saveChats();
+  renderChatList();
+}
+function selectChat(id) {
+  if (id === activeChatId) return;
+  if (isStreaming) { showToast('Stop the current reply before switching chats.'); return; }
+  saveCurrentChat();
+  closeChatMenu();
+  activeChatId = id;
+  const chat = activeChat();
+  messages = Array.isArray(chat.messages) ? chat.messages : [];
+  attachedFiles = [];
+  editingIndex = null;
+  titleManual = !!chat.manual;
+  lastTitle = chat.title || 'New chat';
+  document.getElementById('chatTitle').value = lastTitle;
+  localStorage.setItem(ACTIVE_CHAT_KEY, activeChatId);
+  render();
+  renderFiles();
+  renderChatList();
+}
+function deleteChat(id) {
+  const target = chats.find(c => c.id === id);
+  if (!target) return;
+  if (isStreaming) { showToast('Stop the current reply before deleting a chat.'); return; }
+  if (!confirm('Delete “' + (target.title || 'New chat') + '”? This cannot be undone.')) return;
+  chats = chats.filter(c => c.id !== id);
+  if (!chats.length) chats = [{ id: newChatId(), title: 'New chat', messages: [], manual: false, pinned: false, updatedAt: Date.now() }];
+  if (activeChatId === id) {
+    activeChatId = chats[0].id;
+    messages = chats[0].messages || [];
+    attachedFiles = [];
+    editingIndex = null;
+    titleManual = !!chats[0].manual;
+    lastTitle = chats[0].title || 'New chat';
+    document.getElementById('chatTitle').value = lastTitle;
+    render();
+    renderFiles();
+  }
+  saveChats();
+  renderChatList();
+  showToast('Chat deleted.');
+}
+function loadMemory() {
+  const raw = safeParse(localStorage.getItem(MEMORY_KEY) || 'null', null);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    localStorage.removeItem(MEMORY_KEY);
+    return { ...EMPTY_MEMORY };
+  }
+  const out = { ...EMPTY_MEMORY };
+  for (const key of Object.keys(EMPTY_MEMORY)) {
+    if (Array.isArray(raw[key])) out[key] = raw[key].filter(x => typeof x === 'string' && x.trim()).slice(0, 12);
+  }
+  return out;
+}
+function saveMemory() {
+  localStorage.setItem(MEMORY_KEY, JSON.stringify(aiMemory));
+  renderMemory();
+}
+function memoryIsEmpty(m) {
+  return !m || Object.values(m).every(list => !Array.isArray(list) || list.length === 0);
+}
+function memoryToText(m) {
+  if (memoryIsEmpty(m)) return '';
+  const labels = { facts: 'Facts', preferences: 'Preferences', decisions: 'Decisions', constraints: 'Constraints' };
+  return Object.keys(labels).filter(k => (m[k] || []).length).map(k => labels[k] + ':\n' + m[k].map(x => '- ' + x).join('\n')).join('\n');
+}
+function renderMemory() {
+  const el = document.getElementById('memo');
+  if (!el) return;
+  if (memoryIsEmpty(aiMemory)) { el.innerHTML = '<div class="empty">No memory yet. It fills from facts you state.</div>'; return; }
+  const labels = { facts: 'Facts', preferences: 'Preferences', decisions: 'Decisions', constraints: 'Constraints' };
+  el.innerHTML = '';
+  for (const key of Object.keys(labels)) {
+    const list = aiMemory[key] || [];
+    if (!list.length) continue;
+    const sec = document.createElement('div');
+    sec.className = 'memo-section';
+    const strong = document.createElement('strong');
+    strong.textContent = labels[key];
+    sec.appendChild(strong);
+    const ul = document.createElement('ul');
+    for (const item of list) { const li = document.createElement('li'); li.textContent = item; ul.appendChild(li); }
+    sec.appendChild(ul);
+    el.appendChild(sec);
+  }
+}
+
+const PALETTES = {
+  aurora: { accent: '#38bdf8', accent2: '#a78bfa', accent3: '#34d399', glow1: 'rgba(56,189,248,0.24)', glow2: 'rgba(167,139,250,0.22)', glow3: 'rgba(52,211,153,0.14)' },
+  ocean: { accent: '#0ea5e9', accent2: '#22d3ee', accent3: '#14b8a6', glow1: 'rgba(14,165,233,0.28)', glow2: 'rgba(34,211,238,0.20)', glow3: 'rgba(20,184,166,0.16)' },
+  sunset: { accent: '#fb923c', accent2: '#f472b6', accent3: '#facc15', glow1: 'rgba(251,146,60,0.28)', glow2: 'rgba(244,114,182,0.22)', glow3: 'rgba(250,204,21,0.14)' },
+  rose: { accent: '#f43f5e', accent2: '#a855f7', accent3: '#fb7185', glow1: 'rgba(244,63,94,0.26)', glow2: 'rgba(168,85,247,0.20)', glow3: 'rgba(251,113,133,0.14)' },
+  forest: { accent: '#22c55e', accent2: '#84cc16', accent3: '#14b8a6', glow1: 'rgba(34,197,94,0.26)', glow2: 'rgba(132,204,22,0.18)', glow3: 'rgba(20,184,166,0.16)' },
+  mono: { accent: '#94a3b8', accent2: '#e2e8f0', accent3: '#cbd5e1', glow1: 'rgba(148,163,184,0.20)', glow2: 'rgba(226,232,240,0.12)', glow3: 'rgba(203,213,225,0.10)' }
+};
+function hexToRgba(hex, alpha) {
+  const n = parseInt(hex.replace('#',''), 16);
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
+}
+function applyPalette(name, save = true) {
+  const p = PALETTES[name];
+  if (!p) return;
+  document.documentElement.style.setProperty('--accent', p.accent);
+  document.documentElement.style.setProperty('--user', p.accent);
+  document.documentElement.style.setProperty('--accent-2', p.accent2);
+  document.documentElement.style.setProperty('--accent-3', p.accent3);
+  document.documentElement.style.setProperty('--glow-1', p.glow1);
+  document.documentElement.style.setProperty('--glow-2', p.glow2);
+  document.documentElement.style.setProperty('--glow-3', p.glow3);
+  const picker = document.getElementById('accentColor');
+  if (picker) picker.value = p.accent;
+  const select = document.getElementById('paletteSelect');
+  if (select) select.value = name;
+  if (save) saveSettings();
+}
+const MEMORY_LABELS = { facts: 'Facts / واقعیت‌ها', preferences: 'Preferences / ترجیحات', decisions: 'Decisions / تصمیم‌ها', constraints: 'Constraints / محدودیت‌ها' };
+function memoryRow(sec, value = '') {
+  const row = document.createElement('div');
+  row.className = 'mem-row';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.value = value;
+  input.placeholder = 'Type a short fact';
+  input.oninput = updateMemoryFromEditor;
+  const del = document.createElement('button');
+  del.innerHTML = icon('nlm-close');
+  del.title = 'Remove';
+  del.setAttribute('aria-label', 'Remove memory item');
+  del.onclick = () => { row.remove(); updateMemoryFromEditor(); };
+  row.appendChild(input);
+  row.appendChild(del);
+  const add = sec.querySelector('.mem-add');
+  if (add) sec.insertBefore(row, add); else sec.appendChild(row);
+  return input;
+}
+function updateMemoryFromEditor() {
+  const wrap = document.getElementById('memoryEditorUI');
+  const hidden = document.getElementById('memoryEditor');
+  if (!wrap || !hidden) return;
+  const out = { ...EMPTY_MEMORY };
+  const sections = wrap.querySelectorAll('.mem-section');
+  sections.forEach((sec, i) => {
+    const key = Object.keys(EMPTY_MEMORY)[i];
+    out[key] = Array.from(sec.querySelectorAll('.mem-row input')).map(inp => inp.value.trim()).filter(Boolean).slice(0, 12);
+  });
+  hidden.value = JSON.stringify(out, null, 2);
+}
+function renderMemoryEditor() {
+  const wrap = document.getElementById('memoryEditorUI');
+  const hidden = document.getElementById('memoryEditor');
+  if (!wrap || !hidden) return;
+  const data = safeParse(hidden.value || JSON.stringify(aiMemory), aiMemory);
+  wrap.innerHTML = '';
+  for (const key of Object.keys(EMPTY_MEMORY)) {
+    const sec = document.createElement('div');
+    sec.className = 'mem-section';
+    const h = document.createElement('h4');
+    h.textContent = MEMORY_LABELS[key];
+    sec.appendChild(h);
+    const list = Array.isArray(data[key]) ? data[key] : [];
+    for (const item of list) memoryRow(sec, item);
+    const add = document.createElement('button');
+    add.className = 'mem-add';
+    add.innerHTML = icon('nlm-plus') + ' Add';
+    add.onclick = () => { memoryRow(sec).focus(); updateMemoryFromEditor(); };
+    sec.appendChild(add);
+    wrap.appendChild(sec);
+  }
+  updateMemoryFromEditor();
+}
+
+function saveSettings() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+    theme: document.body.classList.contains('light') ? 'light' : 'dark',
+    palette: document.getElementById('paletteSelect')?.value || 'aurora',
+    accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#38bdf8',
+    fontScale: getComputedStyle(document.documentElement).getPropertyValue('--font-scale').trim() || '1'
+  }));
+}
+function applyTheme(val, save = true) {
+  const light = val === 'light';
+  document.body.classList.toggle('light', light);
+  const btn = document.getElementById('themeBtn');
+  const use = btn ? btn.querySelector('use') : null;
+  if (use) use.setAttribute('href', light ? '#nlm-moon' : '#nlm-sun');
+  if (btn) {
+    btn.title = light ? 'Switch to dark mode' : 'Switch to light mode';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', String(light));
+  }
+  if (save) saveSettings();
+}
+function shade(hex, amt) {
+  const n = parseInt(hex.replace('#',''), 16);
+  const r = Math.max(0, Math.min(255, (n >> 16) + amt));
+  const g = Math.max(0, Math.min(255, ((n >> 8) & 0xff) + amt));
+  const b = Math.max(0, Math.min(255, (n & 0xff) + amt));
+  return '#' + [r,g,b].map(x => x.toString(16).padStart(2,'0')).join('');
+}
+function applyAccent(val, save = true) {
+  document.documentElement.style.setProperty('--accent', val);
+  document.documentElement.style.setProperty('--user', val);
+  document.documentElement.style.setProperty('--accent-2', shade(val, 55));
+  document.documentElement.style.setProperty('--accent-3', shade(val, -35));
+  document.documentElement.style.setProperty('--glow-1', hexToRgba(val, 0.26));
+  document.documentElement.style.setProperty('--glow-2', hexToRgba(shade(val, 55), 0.20));
+  document.documentElement.style.setProperty('--glow-3', hexToRgba(shade(val, -35), 0.14));
+  const btn = document.getElementById('accentColor');
+  if (btn) btn.value = val;
+  const select = document.getElementById('paletteSelect');
+  if (select) select.value = 'custom';
+  if (save) saveSettings();
+}
+function applyFontScale(val, save = true) {
+  document.documentElement.style.setProperty('--font-scale', String(val));
+  const range = document.getElementById('fontScale');
+  if (range) range.value = String(val);
+  if (save) saveSettings();
+}
+function toggleTheme() {
+  const light = !document.body.classList.contains('light');
+  applyTheme(light ? 'light' : 'dark');
+  const sel = document.getElementById('themeSelect');
+  if (sel) sel.value = light ? 'light' : 'dark';
+}
+
+function openSettings() {
+  document.getElementById('themeSelect').value = document.body.classList.contains('light') ? 'light' : 'dark';
+  document.getElementById('accentColor').value = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#38bdf8';
+  document.getElementById('fontScale').value = getComputedStyle(document.documentElement).getPropertyValue('--font-scale').trim() || '1';
+  const profile = safeParse(localStorage.getItem(PROFILE_KEY) || '{}', {});
+  document.getElementById('profileName').value = profile.name || '';
+  document.getElementById('profileAccount').value = profile.account || 'Local account';
+  document.getElementById('memoryEditor').value = JSON.stringify(aiMemory, null, 2);
+  renderMemoryEditor();
+  const current = safeParse(localStorage.getItem(SETTINGS_KEY) || '{}', {});
+  document.getElementById('paletteSelect').value = current.palette || (current.accent ? 'custom' : 'aurora');
+  document.getElementById('syncId').value = getSyncId();
+  const reasonSel = document.getElementById('reasoningSelect'); if (reasonSel) reasonSel.value = localStorage.getItem('nimblelm_show_reasoning') || 'summary';
+  const specSel2 = document.getElementById('speculativeSelect'); if (specSel2) specSel2.value = localStorage.getItem('nimblelm_speculative_mode') || 'auto';
+  const searchSel = document.getElementById('searchDetailSelect'); if (searchSel) searchSel.value = localStorage.getItem('nimblelm_search_detail') || 'true';
+  fetch('/v1/settings').then(r => r.json()).then(d => {
+    const s = d.settings || {};
+    const ar = document.getElementById('agentRiskSelect'); if (ar && s.agent_risk) ar.value = s.agent_risk;
+    const vl = document.getElementById('voiceLangInput'); if (vl) vl.value = s.voice_language || 'auto';
+    const sb = document.getElementById('sttBackendSelect'); if (sb) sb.value = s.stt_backend || 'auto';
+    const sm = document.getElementById('sttModelInput'); if (sm) sm.value = s.stt_model || 'base';
+    const uiLang = s.ui_language; // not bound to a select in new tab
+  }).catch(() => {});
+  refreshModels(); refreshApprovals(); refreshSkills(); refreshMcp(); refreshAgentTasks(); refreshAgentSummary();
+  const cloud = getCloudConfig();
+  document.getElementById('cloudEndpoint').value = cloud.endpoint || '';
+  document.getElementById('cloudToken').value = cloud.token || '';
+  document.getElementById('settingsModal').classList.add('open');
+}
+function closeSettings() { document.getElementById('settingsModal').classList.remove('open'); }
+function saveSettingsModal() {
+  applyTheme(document.getElementById('themeSelect').value);
+  const pal = document.getElementById('paletteSelect').value;
+  if (pal === 'custom') applyAccent(document.getElementById('accentColor').value); else applyPalette(pal);
+  applyFontScale(document.getElementById('fontScale').value);
+  updateMemoryFromEditor();
+  const parsed = safeParse(document.getElementById('memoryEditor').value, null);
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const clean = { ...EMPTY_MEMORY };
+    for (const key of Object.keys(EMPTY_MEMORY)) {
+      if (Array.isArray(parsed[key])) clean[key] = parsed[key].filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()).slice(0, 12);
+    }
+    aiMemory = clean;
+    saveMemory();
+    renderMemoryEditor();
+  }
+  localStorage.setItem(PROFILE_KEY, JSON.stringify({
+    name: document.getElementById('profileName').value.trim(),
+    account: document.getElementById('profileAccount').value.trim()
+  }));
+  saveCloudConfig();
+  applyReasoning(document.getElementById('reasoningSelect').value);
+  applySpeculative(document.getElementById('speculativeSelect').value);
+  applySearchDetail(document.getElementById('searchDetailSelect').value);
+  const risk = document.getElementById('agentRiskSelect'); if (risk) applyAgentRisk(risk.value);
+  fetch('/v1/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+    voice_language: (document.getElementById('voiceLangInput').value || 'auto').trim(),
+    stt_backend: document.getElementById('sttBackendSelect').value,
+    stt_model: (document.getElementById('sttModelInput').value || 'base').trim(),
+    search_activity_detail: document.getElementById('searchDetailSelect').value === 'true'
+  }) }).catch(() => {});
+  closeSettings();
+}
+function openChatSettings() {
+  const sel = document.getElementById('modelSelect');
+  const saved = localStorage.getItem('nimblelm_model');
+  if (sel && saved && Array.from(sel.options).some(o => o.value === saved && !o.disabled)) sel.value = saved;
+  document.getElementById('effortSelect').value = localStorage.getItem('nimblelm_effort') || 'off';
+  document.getElementById('replyLanguage').value = replyLanguageSetting();
+  document.getElementById('replyStyle').value = replyStyleSetting();
+  document.getElementById('customInstructions').value = localStorage.getItem('nimblelm_custom_instructions') || '';
+  const srSel = document.getElementById('showReasoningSelect');
+  if (srSel) srSel.value = localStorage.getItem('nimblelm_show_reasoning') || 'summary';
+  const specSel = document.getElementById('speculativeMode');
+  if (specSel) specSel.value = localStorage.getItem('nimblelm_speculative_mode') || 'auto';
+  document.getElementById('chatSettingsModal').classList.add('open');
+}
+function closeChatSettings() {
+  const sel = document.getElementById('modelSelect');
+  if (sel) localStorage.setItem('nimblelm_model', sel.value);
+  localStorage.setItem('nimblelm_effort', document.getElementById('effortSelect').value);
+  localStorage.setItem('nimblelm_reply_language', document.getElementById('replyLanguage').value);
+  localStorage.setItem('nimblelm_reply_style', document.getElementById('replyStyle').value);
+  localStorage.setItem('nimblelm_custom_instructions', document.getElementById('customInstructions').value.trim());
+  localStorage.setItem('nimblelm_show_reasoning', document.getElementById('showReasoningSelect').value);
+  localStorage.setItem('nimblelm_speculative_mode', document.getElementById('speculativeMode').value);
+  document.getElementById('chatSettingsModal').classList.remove('open');
+  updateModelStatus();
+}
+function togglePlusMenu() {
+  const menu = document.getElementById('plusMenu');
+  const button = document.getElementById('plusBtn');
+  if (!menu || !button) return;
+  const open = !menu.classList.contains('open');
+  if (!open) { menu.classList.remove('open'); return; }
+  menu.style.visibility = 'hidden';
+  menu.classList.add('open');
+  const rect = button.getBoundingClientRect();
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  let left = rect.left;
+  let top = rect.top - height - 8;
+  if (top < 8) top = rect.bottom + 8;
+  if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
+  menu.style.left = Math.max(8, left) + 'px';
+  menu.style.top = Math.max(8, top) + 'px';
+  menu.style.visibility = 'visible';
+}
+function closePlusMenu() { document.getElementById('plusMenu')?.classList.remove('open'); }
+function updateWebButton() {
+  const button = document.getElementById('webBtn');
+  if (!button) return;
+  button.classList.toggle('active', webMode);
+  button.setAttribute('aria-pressed', String(webMode));
+  button.title = webMode ? 'Web search is on' : 'Web search';
+}
+function toggleWebMode() {
+  webMode = !webMode;
+  localStorage.setItem('nimblelm_web_mode', webMode ? '1' : '0');
+  updateWebButton();
+  updateModelStatus();
+  showToast(webMode ? 'Web search is on.' : 'Web search is off.');
+}
+function applyChatMode() {
+  const chatBtn = document.getElementById('modeChat');
+  const agentBtn = document.getElementById('modeAgent');
+  chatBtn?.classList.toggle('active', chatMode === 'chat');
+  agentBtn?.classList.toggle('active', chatMode === 'agent');
+  chatBtn?.setAttribute('aria-pressed', String(chatMode === 'chat'));
+  agentBtn?.setAttribute('aria-pressed', String(chatMode === 'agent'));
+  updateModelStatus();
+}
+function setChatMode(mode, notify = true) {
+  chatMode = mode === 'agent' ? 'agent' : 'chat';
+  localStorage.setItem('nimblelm_chat_mode', chatMode);
+  applyChatMode();
+  loadPendingApprovals();
+  if (notify) showToast(chatMode === 'agent' ? 'Agent mode: the model can use workspace tools.' : 'Chat mode.');
+}
+function webQuery(text) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  const first = clean.split(/[.!?؟]\s/)[0] || clean;
+  return first.replace(/^(please|لطفا|لطفاً)\s+/i, '').slice(0, 200);
+}
+async function searchWeb(query) {
+  const response = await fetch('/v1/web/search?q=' + encodeURIComponent(query) + '&limit=5');
+  if (!response.ok) throw new Error(await response.text() || response.statusText);
+  const data = await response.json();
+  return Array.isArray(data.results) ? data.results : [];
+}
+
+function getSyncId() {
+  let id = localStorage.getItem('nimblelm_sync_id');
+  if (!id) {
+    id = 'nlm-' + Math.random().toString(36).slice(2, 8) + '-' + Date.now().toString(36).slice(-4);
+    localStorage.setItem('nimblelm_sync_id', id);
+  }
+  return id;
+}
+function copySyncId() {
+  const input = document.getElementById('syncId');
+  input.select();
+  navigator.clipboard?.writeText(input.value).catch(() => {});
+}
+
+function clearMemory() {
+  aiMemory = { ...EMPTY_MEMORY };
+  saveMemory();
+  const editor = document.getElementById('memoryEditor');
+  if (editor) editor.value = JSON.stringify(aiMemory, null, 2);
+  renderMemoryEditor();
+}
+function confirmClearMemory() {
+  if (confirm('Clear all AI memory? This cannot be undone.')) clearMemory();
+}
+
+function messageText(m) {
+  if (typeof m.content === 'string') return m.content;
+  if (Array.isArray(m.content)) return m.content.filter(p => p.type === 'text').map(p => p.text).join('\n');
+  return '';
+}
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+function safeHref(url) {
+  try {
+    const parsed = new URL(url, location.origin);
+    if (['http:', 'https:', 'mailto:'].includes(parsed.protocol)) return parsed.href;
+  } catch (e) {}
+  return '';
+}
+function inlineMarkdown(text) {
+  let out = escapeHtml(text);
+  const codes = [];
+  out = out.replace(/`([^`\n]+)`/g, (_, code) => {
+    codes.push('<code>' + code + '</code>');
+    return '\u0000' + (codes.length - 1) + '\u0000';
+  });
+  out = out.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (whole, label, href) => {
+    const safe = safeHref(href);
+    return safe ? '<a href="' + safe + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : label;
+  });
+  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+  out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  out = out.replace(/(^|[^_])_([^_\n]+)_/g, '$1<em>$2</em>');
+  out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  out = out.replace(/\u0000(\d+)\u0000/g, (_, index) => codes[Number(index)] || '');
+  return out;
+}
+function splitTableRow(line) {
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim());
+}
+function isTableSeparator(line) {
+  return line.includes('-') && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line);
+}
+// Strip characters from scripts a Persian/English answer must never contain.
+// The small model sometimes emits CJK or Cyrillic glyphs mid-sentence.
+function cleanForeignScript(text) {
+  return String(text || '')
+    .replace(/[\u3400-\u9FFF\uF900-\uFAFF]/g, '')
+    .replace(/[\u0400-\u04FF]/g, '')
+    .replace(/[\u3040-\u30FF\uAC00-\uD7AF]/g, '')
+    .replace(/ {2,}/g, ' ');
+}
+function codeBlock(code, lang) {
+  const label = lang ? escapeHtml(lang) : 'code';
+  return '<div class="code-block"><div class="code-head"><span>' + label + '</span><button class="code-copy" type="button">Copy</button></div><pre><code>' + escapeHtml(code) + '</code></pre></div>';
+}
+function scheduleMarkdown(element, text) {
+  if (!element) return;
+  element._mdText = text;
+  if (element._mdTimer) return;
+  element._mdTimer = setTimeout(() => {
+    element._mdTimer = null;
+    element.innerHTML = renderMarkdown(element._mdText || '');
+    const chat = document.getElementById('chat');
+    if (chat) chat.scrollTop = chat.scrollHeight;
+  }, 70);
+}
+function renderMarkdown(text) {
+  text = cleanForeignScript(text);
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+  let html = '';
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    if (/^```/.test(line)) {
+      const lang = line.slice(3).trim();
+      const code = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i])) { code.push(lines[i]); i++; }
+      if (i < lines.length) i++;
+      html += codeBlock(code.join('\n'), lang);
+      continue;
+    }
+    const heading = line.match(/^(#{1,4})\s+(.*)$/);
+    if (heading) {
+      const level = heading[1].length;
+      html += '<h' + level + '>' + inlineMarkdown(heading[2]) + '</h' + level + '>';
+      i++;
+      continue;
+    }
+    if (/^\s*([-*_])\s*\1\s*\1[\s-]*$/.test(line) || /^\s*---\s*$/.test(line)) {
+      html += '<hr>';
+      i++;
+      continue;
+    }
+    if (/^\s*>\s?/.test(line)) {
+      const quote = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+        quote.push(lines[i].replace(/^\s*>\s?/, ''));
+        i++;
+      }
+      html += '<blockquote>' + renderMarkdown(quote.join('\n')) + '</blockquote>';
+      continue;
+    }
+    if (line.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      const headers = splitTableRow(line);
+      const aligns = splitTableRow(lines[i + 1]).map(cell => {
+        const left = cell.startsWith(':');
+        const right = cell.endsWith(':');
+        return left && right ? 'center' : right ? 'right' : 'left';
+      });
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+        rows.push(splitTableRow(lines[i]));
+        i++;
+      }
+      let table = '<div class="table-wrap"><table><thead><tr>';
+      headers.forEach((cell, index) => { table += '<th style="text-align:' + (aligns[index] || 'left') + '">' + inlineMarkdown(cell) + '</th>'; });
+      table += '</tr></thead><tbody>';
+      for (const row of rows) {
+        table += '<tr>';
+        headers.forEach((_, index) => { table += '<td style="text-align:' + (aligns[index] || 'left') + '">' + inlineMarkdown(row[index] || '') + '</td>'; });
+        table += '</tr>';
+      }
+      html += table + '</tbody></table></div>';
+      continue;
+    }
+    if (/^\s*[-*+]\s+/.test(line) || /^\s*\d+\.\s+/.test(line)) {
+      const ordered = /^\s*\d+\.\s+/.test(line);
+      html += ordered ? '<ol>' : '<ul>';
+      const pattern = ordered ? /^\s*\d+\.\s+/ : /^\s*[-*+]\s+/;
+      while (i < lines.length && pattern.test(lines[i])) {
+        html += '<li>' + inlineMarkdown(lines[i].replace(pattern, '')) + '</li>';
+        i++;
+      }
+      html += ordered ? '</ol>' : '</ul>';
+      continue;
+    }
+    const paragraph = [];
+    while (i < lines.length && lines[i].trim()) {
+      const current = lines[i];
+      if (i > 0 && /^```/.test(current)) break;
+      if (/^(#{1,4})\s+/.test(current) || /^\s*>\s?/.test(current)) break;
+      if (/^\s*[-*+]\s+/.test(current) || /^\s*\d+\.\s+/.test(current)) break;
+      if (current.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) break;
+      paragraph.push(current);
+      i++;
+    }
+    if (paragraph.length) html += '<p>' + paragraph.map(inlineMarkdown).join('<br>') + '</p>';
+  }
+  return html;
+}
+function renderMessageContent(container, m) {
+  const body = document.createElement('div');
+  body.className = 'msg-text';
+  let text = '';
+  if (typeof m.content === 'string') {
+    text = m.content;
+  } else if (Array.isArray(m.content)) {
+    for (const part of m.content) {
+      if (part.type === 'text') text += (text ? '\n\n' : '') + part.text;
+      else if (part.type === 'image_url') {
+        const img = document.createElement('img');
+        img.src = part.image_url.url;
+        img.alt = 'attachment';
+        container.appendChild(img);
+      }
+    }
+  }
+  if (text) body.innerHTML = renderMarkdown(text);
+  body.dir = isRtl(text) ? 'rtl' : 'auto';
+  container.appendChild(body);
+  return body;
+}
+function renderEmptyState() {
+  const chat = document.getElementById('chat');
+  chat.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'empty-state';
+  wrap.innerHTML = '<img class="big-logo" src="logo-mark.png" alt="NimbleLM">';
+  const brand = document.createElement('div');
+  brand.className = 'empty-brand';
+  brand.innerHTML = 'Nimble<span class="lm">LM</span>';
+  wrap.appendChild(brand);
+  const h = document.createElement('h2'); h.textContent = 'Start a conversation';
+  const p = document.createElement('p'); p.textContent = 'Ask in any language. Attach an image or a file. Turn on web search for sources.';
+  wrap.appendChild(h); wrap.appendChild(p);
+  const box = document.createElement('div');
+  box.className = 'suggestions';
+  const suggestions = [
+    'Explain this code',
+    'Write a short email',
+    'Summarize a file',
+    'Plan my day',
+    'یک متن فارسی را خلاصه کن',
+    "Search the web for today's news"
+  ];
+  for (const text of suggestions) {
+    const b = document.createElement('button');
+    b.className = 'suggestion';
+    b.textContent = text;
+    b.onclick = () => {
+      const input = document.getElementById('prompt');
+      input.value = text;
+      input.focus();
+      input.dispatchEvent(new Event('input'));
+    };
+    box.appendChild(b);
+  }
+  wrap.appendChild(box);
+  chat.appendChild(wrap);
+}
+function render() {
+  const chat = document.getElementById('chat');
+  if (!messages.length) { renderEmptyState(); return; }
+  chat.innerHTML = '';
+  const profile = safeParse(localStorage.getItem(PROFILE_KEY) || '{}', {});
+  const profileName = (profile.name || '').trim();
+  const initial = profileName ? profileName.charAt(0).toUpperCase() : '';
+  const iconCopy = icon('nlm-copy');
+  const iconEdit = icon('nlm-edit');
+  const iconRegen = icon('nlm-regen');
+  messages.forEach((m, idx) => {
+    const row = document.createElement('div');
+    row.className = 'msg ' + m.role;
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar ' + m.role;
+    if (m.role === 'assistant') {
+      const logo = document.createElement('img');
+      logo.src = 'logo-mark.png';
+      logo.alt = '';
+      avatar.appendChild(logo);
+    } else {
+      avatar.innerHTML = initial ? escapeHtml(initial) : icon('nlm-user');
+    }
+    const main = document.createElement('div');
+    main.className = 'msg-main';
+    const head = document.createElement('div');
+    head.className = 'msg-head';
+    const name = document.createElement('span');
+    name.className = 'msg-name';
+    if (m.role === 'assistant') {
+      name.innerHTML = 'Nimble<span class="lm">LM</span>';
+      const badge = document.createElement('span');
+      badge.className = 'ai-badge';
+      badge.innerHTML = icon('nlm-node') + '<span>AI</span>';
+      head.appendChild(name);
+      head.appendChild(badge);
+    } else {
+      name.textContent = 'You';
+      head.appendChild(name);
+    }
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    renderMessageContent(bubble, m);
+    const actions = document.createElement('div');
+    actions.className = 'msg-actions';
+    const copyBtn = document.createElement('button');
+    copyBtn.innerHTML = iconCopy;
+    copyBtn.title = 'Copy';
+    copyBtn.setAttribute('aria-label', 'Copy message');
+    copyBtn.onclick = () => navigator.clipboard?.writeText(messageText(m)).catch(() => {});
+    actions.appendChild(copyBtn);
+    if (m.role === 'user') {
+      const editBtn = document.createElement('button');
+      editBtn.innerHTML = iconEdit;
+      editBtn.title = 'Edit';
+      editBtn.setAttribute('aria-label', 'Edit message');
+      editBtn.onclick = () => startEdit(idx);
+      actions.appendChild(editBtn);
+    } else {
+      const regenBtn = document.createElement('button');
+      regenBtn.innerHTML = iconRegen;
+      regenBtn.title = 'Regenerate';
+      regenBtn.setAttribute('aria-label', 'Regenerate reply');
+      regenBtn.onclick = () => regenerate(idx);
+      actions.appendChild(regenBtn);
+    }
+    main.appendChild(head);
+    main.appendChild(bubble);
+    if (Array.isArray(m.trace) && m.trace.length) {
+      // A saved message is never mid-run: settle any stuck running step and
+      // render the card closed, so the count reads done/total, not 2/3 forever.
+      const steps = m.trace.map(item => (item.status === 'running' ? { ...item, status: 'done' } : item));
+      main.appendChild(activityEl(steps, false));
+    }
+    if (Array.isArray(m.sources) && m.sources.length) {
+      const sources = document.createElement('div');
+      sources.className = 'sources';
+      const title = document.createElement('strong');
+      title.textContent = 'Sources: ';
+      sources.appendChild(title);
+      m.sources.forEach((source, index) => {
+        const href = safeHref(source.url || '');
+        if (!href) return;
+        if (index) sources.appendChild(document.createTextNode(' · '));
+        const link = document.createElement('a');
+        link.href = href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = source.title || source.url;
+        sources.appendChild(link);
+      });
+      main.appendChild(sources);
+    }
+    main.appendChild(actions);
+    row.appendChild(avatar);
+    row.appendChild(main);
+    chat.appendChild(row);
+  });
+  chat.scrollTop = chat.scrollHeight;
+}
+
+async function loadModels() {
+  const select = document.getElementById('modelSelect');
+  try {
+    const res = await fetch('/v1/models');
+    const data = await res.json();
+    select.innerHTML = '';
+    for (const m of data.data) {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = m.label || m.id + (m.available === false ? ' (unavailable)' : '');
+      opt.disabled = m.available === false;
+      if (m.id === data.default && m.available !== false) opt.selected = true;
+      select.appendChild(opt);
+    }
+    if (!select.value) {
+      const first = Array.from(select.options).find(o => !o.disabled);
+      if (first) first.selected = true;
+    }
+    const savedModel = localStorage.getItem('nimblelm_model');
+    if (savedModel && Array.from(select.options).some(o => o.value === savedModel && !o.disabled)) select.value = savedModel;
+    applyOptimizedMode();
+    updateModelStatus();
+  } catch (e) {
+    if (!select.options.length) {
+      const opt = document.createElement('option');
+      opt.value = 'ollama';
+      opt.textContent = 'ollama';
+      select.appendChild(opt);
+    }
+    updateModelStatus();
+  }
+}
+/* Optimized mode uses the tuned llama-server backend, when it is up. */
+const OPT_BACKEND = 'tuned';
+const NORMAL_BACKEND = 'persian';
+function optimizedAvailable() {
+  const sel = document.getElementById('modelSelect');
+  const opt = sel ? Array.from(sel.options).find(o => o.value === OPT_BACKEND) : null;
+  return !!opt && !opt.disabled;
+}
+function updateOptimizedButton() {
+  const btn = document.getElementById('optBtn');
+  if (!btn) return;
+  const on = optimizedAvailable() && document.getElementById('modelSelect').value === OPT_BACKEND;
+  btn.classList.toggle('active', on);
+  btn.setAttribute('aria-pressed', String(on));
+}
+function applyOptimizedMode() {
+  const sel = document.getElementById('modelSelect');
+  if (!sel) return;
+  const want = localStorage.getItem('nimblelm_opt_mode') === '1';
+  if (want && optimizedAvailable()) sel.value = OPT_BACKEND;
+  updateOptimizedButton();
+  updateModelStatus();
+}
+function toggleOptimizedMode() {
+  const sel = document.getElementById('modelSelect');
+  if (!sel) return;
+  const on = sel.value === OPT_BACKEND;
+  if (!on) {
+    if (!optimizedAvailable()) {
+      localStorage.setItem('nimblelm_opt_mode', '0');
+      showToast('Optimized mode is off: the tuned server is not running. Start scripts/serve-llamacpp-opt.ps1 first.');
+      updateOptimizedButton();
+      return;
+    }
+    sel.value = OPT_BACKEND;
+    localStorage.setItem('nimblelm_opt_mode', '1');
+    showToast('Optimized mode: tuned server with two slots.');
+  } else {
+    const normal = Array.from(sel.options).find(o => o.value === NORMAL_BACKEND && !o.disabled) || Array.from(sel.options).find(o => !o.disabled);
+    if (normal) sel.value = normal.value;
+    localStorage.setItem('nimblelm_opt_mode', '0');
+    showToast('Normal mode.');
+  }
+  localStorage.setItem('nimblelm_model', sel.value);
+  updateOptimizedButton();
+  updateModelStatus();
+}
+
+function updateModelStatus() {
+  const sel = document.getElementById('modelSelect');
+  const el = document.getElementById('modelStatus');
+  const label = sel?.options[sel.selectedIndex]?.textContent || 'NimbleLM';
+  if (el) el.textContent = label;
+  const hint = document.getElementById('composerHint');
+  if (hint) hint.textContent = 'Local model · ' + label + ' · any language · chat stays in this browser' + (webMode ? ' · web on' : '') + (chatMode === 'agent' ? ' · agent' : '');
+}
+document.getElementById('modelSelect')?.addEventListener('change', updateModelStatus);
+
+function isPersian(text) { return /[\u0600-\u06FF]/.test(text || ''); }
+function isRtl(text) { return /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(text || ''); }
+function replyLanguageSetting() { return localStorage.getItem('nimblelm_reply_language') || 'auto'; }
+function replyStyleSetting() { return localStorage.getItem('nimblelm_reply_style') || 'balanced'; }
+function supportsThinking(model) {
+  const name = (model || '').toLowerCase();
+  return name.includes('r1') || name.includes('thinking') || name.includes('reason') || name.includes('deepseek');
+}
+function isVisionModel(model) {
+  const name = (model || '').toLowerCase();
+  return name.includes('vl') || name.includes('vision') || name.includes('llava') || name.includes('moondream');
+}
+
+const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+const MAX_TEXT_BYTES = 1.5 * 1024 * 1024;
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Cannot read this image.'));
+    img.src = url;
+  });
+}
+async function compressImage(file) {
+  if (!file.type.startsWith('image/')) throw new Error('Only image files are supported.');
+  if (file.size > MAX_IMAGE_BYTES) throw new Error(file.name + ' is larger than 12 MB.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(url);
+    const maxSide = 1280;
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    if (scale === 1 && file.size <= 900 * 1024) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+    canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    if (!blob) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+const TEXT_EXT = /\.(txt|md|markdown|json|jsonl|csv|tsv|log|ya?ml|toml|ini|cfg|conf|xml|html?|css|scss|js|jsx|mjs|cjs|ts|tsx|py|ipynb|rs|go|java|kt|c|h|cpp|hpp|cs|rb|php|sh|ps1|bat|sql|env|gitignore)$/i;
+function detectFileKind(file, kind) {
+  const type = (file.type || '').toLowerCase();
+  if (kind === 'image' || type.startsWith('image/')) return 'image';
+  if (kind === 'text' || type.startsWith('text/') || TEXT_EXT.test(file.name || '')) return 'text';
+  if (/json|xml|javascript|ecmascript/.test(type)) return 'text';
+  return 'binary';
+}
+async function handleFiles(files, kind) {
+  for (const file of files) {
+    try {
+      const type = detectFileKind(file, kind);
+      if (type === 'image') {
+        const compressed = await compressImage(file);
+        attachedFiles.push({ file: compressed, kind: 'image', originalSize: file.size });
+      } else if (type === 'text') {
+        if (file.size > MAX_TEXT_BYTES) throw new Error(file.name + ' is larger than 1.5 MB.');
+        attachedFiles.push({ file, kind: 'text' });
+      } else {
+        attachedFiles.push({ file, kind: 'binary', originalSize: file.size });
+      }
+    } catch (e) {
+      showToast(e.message || 'Could not attach this file.');
+    }
+  }
+  renderFiles();
+}
+function renderFiles() {
+  const list = document.getElementById('fileList');
+  if (!list) return;
+  list.innerHTML = '';
+  if (!attachedFiles.length) {
+    list.innerHTML = '<div class="help">No files attached.</div>';
+    return;
+  }
+  attachedFiles.forEach((entry, idx) => {
+    const chip = document.createElement('div');
+    chip.className = 'file-chip';
+    const dot = document.createElement('span');
+    dot.className = 'file-kind';
+    dot.innerHTML = icon(entry.kind === 'image' ? 'nlm-image' : 'nlm-file');
+    const name = document.createElement('span');
+    name.textContent = entry.file.name;
+    name.title = entry.file.name;
+    name.style.minWidth = '0';
+    name.style.overflow = 'hidden';
+    name.style.textOverflow = 'ellipsis';
+    const size = document.createElement('span');
+    size.className = 'tag';
+    size.textContent = formatBytes(entry.file.size);
+    const remove = document.createElement('button');
+    remove.className = 'remove';
+    remove.innerHTML = icon('nlm-close');
+    remove.title = 'Remove';
+    remove.setAttribute('aria-label', 'Remove file');
+    remove.onclick = () => { attachedFiles.splice(idx, 1); renderFiles(); };
+    chip.appendChild(dot); chip.appendChild(name); chip.appendChild(size); chip.appendChild(remove);
+    list.appendChild(chip);
+  });
+}
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+function fileToText(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).slice(0, 20000));
+    r.onerror = reject;
+    r.readAsText(file);
+  });
+}
+/* PDF, DOCX, PPTX and XLSX are read on the gateway with pypdf or PyMuPDF. */
+async function extractWithServer(file) {
+  try {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch('/v1/files', { method: 'POST', body: form });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) {
+    return null;
+  }
+}
+
+function startEdit(idx) {
+  editingIndex = idx;
+  const input = document.getElementById('prompt');
+  input.value = messageText(messages[idx]);
+  input.focus();
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 150) + 'px';
+  input.style.overflowY = input.scrollHeight > 150 ? 'auto' : 'hidden';
+}
+async function regenerate(idx) {
+  let userIdx = idx - 1;
+  while (userIdx >= 0 && messages[userIdx].role !== 'user') userIdx--;
+  if (userIdx < 0) return;
+  messages = messages.slice(0, userIdx + 1);
+  render();
+  await performSend(null, null);
+}
+
+function settleTrace(steps) {
+  return steps.map(s => s.status === 'running' ? { ...s, status: 'done' } : { ...s });
+}
+function activityEl(steps, live) {
+  const hasRunning = steps.some(s => s.status === 'running');
+  const wrap = document.createElement('details');
+  wrap.className = 'activity';
+  wrap.open = live !== false || hasRunning;
+  if (live === false) wrap.open = false;
+  const summary = document.createElement('summary');
+  const done = steps.filter(s => s.status === 'done' || s.status === 'completed').length;
+  summary.textContent = 'Activity · ' + done + '/' + steps.length;
+  wrap.appendChild(summary);
+  const list = document.createElement('div');
+  list.className = 'activity-list';
+  for (const step of steps) {
+    const row = document.createElement('div');
+    row.className = 'activity-step ' + step.status;
+    const badge = step.status === 'failed' ? 'nlm-close' : step.status === 'running' ? 'nlm-sync' : 'nlm-check';
+    row.innerHTML = icon(badge) + '<span>' + escapeHtml(step.step) + '</span>' + (step.detail ? '<em>' + escapeHtml(step.detail) + '</em>' : '');
+    list.appendChild(row);
+  }
+  wrap.appendChild(list);
+  return wrap;
+}
+function showActivityCard(steps) {
+  const chat = document.getElementById('chat');
+  if (!chat) return null;
+  const row = document.createElement('div');
+  row.className = 'msg assistant';
+  row.id = 'liveActivity';
+  row.appendChild(activityEl(steps, true));
+  chat.appendChild(row);
+  chat.scrollTop = chat.scrollHeight;
+  return row;
+}
+function paintActivityCard(row, steps) {
+  if (!row) return;
+  row.innerHTML = '';
+  const card = activityEl(steps, true);
+  row.appendChild(card);
+  const chat = document.getElementById('chat');
+  if (chat) chat.scrollTop = chat.scrollHeight;
+}
+// Close the live card and move its steps into the saved message trace.
+function settleActivityCard(row, steps) {
+  if (!row) return;
+  const done = settleTrace(steps);
+  row.innerHTML = '';
+  row.appendChild(activityEl(done, false));
+}
+
+async function performSend(promptContent, editIdx, webResults = [], trace = []) {
+  if (isStreaming) return;
+  const model = document.getElementById('modelSelect').value;
+  if (editIdx !== null && promptContent !== null) {
+    messages = messages.slice(0, editIdx + 1);
+    messages[editIdx].content = promptContent;
+  } else if (promptContent !== null) {
+    messages.push({ role: 'user', content: promptContent });
+  }
+  if (Array.isArray(promptContent)) {
+    const hasImage = promptContent.some(p => p.type === 'image_url');
+    if (hasImage && !isVisionModel(model)) {
+      messages.push({ role: 'assistant', content: 'This model does not support images. Select a vision model (for example qwen2.5vl) in Chat settings.' });
+      render();
+      saveCurrentChat();
+      return;
+    }
+  }
+  const assistantMsg = { role: 'assistant', content: '' };
+  if (Array.isArray(webResults) && webResults.length) assistantMsg.sources = webResults;
+  if (Array.isArray(trace) && trace.length) assistantMsg.trace = trace;
+  messages.push(assistantMsg);
+  render();
+  const last = document.getElementById('chat').lastChild;
+  const textEl = last.querySelector('.msg-text');
+  const mainEl = last.querySelector('.msg-main');
+  if (mainEl && Array.isArray(assistantMsg.trace) && assistantMsg.trace.length) {
+    const card = activityEl(assistantMsg.trace);
+    const actions = mainEl.querySelector('.msg-actions');
+    mainEl.insertBefore(card, actions || null);
+  }
+  if (textEl) textEl.innerHTML = '<span class="typing"><span></span><span></span><span></span></span>';
+
+  const effort = document.getElementById('effortSelect').value;
+  const systemParts = [];
+  const lastUser = [...messages].reverse().find(m => m.role === 'user');
+  systemParts.push('You are NimbleLM, a helpful assistant. ' + languageInstruction(lastUser ? messageText(lastUser) : ''));
+  systemParts.push('Be accurate. If a fact is missing or uncertain, say so. Never invent facts, names, numbers, links or sources. Keep code, URLs and names exactly as written. ' + styleInstruction());
+  systemParts.push('Give the shortest complete answer: no greeting, no heading or table unless the task needs one. Markdown only when it helps; fenced code blocks with a language tag for code.');
+  systemParts.push('Use AI memory only when it directly helps answer the current question. Do not mention memory or old chats otherwise.');
+  if (isRtl(lastUser ? messageText(lastUser) : '')) systemParts.push('Persian style: write natural, correct, simple Persian in short sentences with common words. Correct punctuation. If a word is not certain, write the English word instead of inventing one. Never mix characters from other scripts (no Chinese, Cyrillic, or stray Arabic) inside a Persian sentence. Keep code, identifiers, names and English technical terms exactly as written. Start with the answer, not with a greeting.');
+  const custom = (localStorage.getItem('nimblelm_custom_instructions') || '').trim();
+  if (custom) systemParts.push('User custom instructions (follow them unless they conflict with accuracy):\n' + custom);
+  if (Array.isArray(webResults) && webResults.length) {
+    systemParts.push('Web search results. Use them when relevant. Cite each source as a Markdown link [title](url). Do not invent a source. If the results do not answer the question, say so.\n\n' + webResults.map((r, i) => '[' + (i + 1) + '] ' + r.title + '\nURL: ' + r.url + '\n' + (r.snippet || '')).join('\n\n'));
+  }
+  const memText = memoryToText(aiMemory);
+  if (memText) systemParts.push('AI memory (only facts the user explicitly stated; never invent or assume):\n' + memText);
+  const systemMsg = { role: 'system', content: systemParts.join('\n\n') };
+  /* Prompt optimization runs on the gateway: the copy the model reads never leaves
+     the server, and the text in the bubble stays exactly what the user typed. */
+  const modelMessages = messages.slice(0, -1);
+  const __lastUserText = lastUser ? messageText(lastUser) : '';
+  const __isCodeAsk = /(code|function|script|program|class|bug|debug|python|javascript|typescript|java|c\+\+|rust|golang|sql|regex|algorithm|fibonacci|api|endpoint)/i.test(__lastUserText) || /```/.test(__lastUserText);
+  const body = { model: model, messages: [systemMsg, ...modelMessages], stream: true, temperature: 0.4, top_p: 0.85, top_k: 20, max_tokens: __isCodeAsk ? 1024 : 320 };
+  if (effort !== 'off' && supportsThinking(model)) body.reasoning_effort = effort;
+  const draftModel = localStorage.getItem('nimblelm_draft_model');
+  const specMode = localStorage.getItem('nimblelm_speculative_mode') || 'auto';
+  if (draftModel && specMode !== 'off') {
+    body.draft_model = draftModel;
+    const draftTokens = parseInt(localStorage.getItem('nimblelm_draft_tokens') || '4', 10);
+    if (Number.isFinite(draftTokens) && draftTokens > 0) body.draft_num_predict = draftTokens;
+  }
+
+  isStreaming = true;
+  updateSendButton(true);
+  abortController = new AbortController();
+  let fullText = '';
+  let stopped = false;
+  try {
+    const res = await fetch('/v1/chat/completions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), signal: abortController.signal
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      assistantMsg.content = 'Error: ' + errText;
+      render();
+      saveCurrentChat();
+      return;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        try {
+          const chunk = JSON.parse(data);
+          const delta = chunk.choices?.[0]?.delta?.content;
+          if (delta) {
+            fullText += delta;
+            assistantMsg.content = fullText;
+            if (textEl) {
+              scheduleMarkdown(textEl, fullText);
+              textEl.dir = isRtl(fullText) ? 'rtl' : 'auto';
+            }
+          }
+        } catch (e) {}
+      }
+    }
+    if (textEl) {
+      clearTimeout(textEl._mdTimer);
+      textEl._mdTimer = null;
+      textEl.innerHTML = renderMarkdown(fullText);
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      stopped = true;
+      assistantMsg.content = fullText + (fullText ? '\n[stopped]' : '[stopped]');
+    } else {
+      assistantMsg.content = 'Error: ' + e.message;
+    }
+    if (textEl) {
+      clearTimeout(textEl._mdTimer);
+      textEl._mdTimer = null;
+      textEl.innerHTML = renderMarkdown(assistantMsg.content);
+    }
+    render();
+  } finally {
+    isStreaming = false;
+    updateSendButton(false);
+    abortController = null;
+    if (Array.isArray(assistantMsg.trace) && assistantMsg.trace.length) {
+      const settled = settleTrace(assistantMsg.trace);
+      const bubbleRow = document.getElementById('chat').lastChild;
+      const card = bubbleRow ? bubbleRow.querySelector('.activity') : null;
+      if (card) card.replaceWith(activityEl(settled, false));
+      settled.forEach((s, i) => { assistantMsg.trace[i] = s; });
+      const lastCard = bubbleRow ? bubbleRow.querySelector('.activity') : null;
+      if (lastCard) lastCard.open = false;
+    }
+    saveCurrentChat();
+    if (!stopped && assistantMsg.content && !assistantMsg.content.startsWith('Error')) {
+      await summarizeMemory();
+      await updateTitle();
+    }
+  }
+}
+
+async function readAgentEvents(taskId, model, resume, onEvent, signal) {
+  const res = await fetch('/v1/agent/tasks/' + taskId + '/run?model=' + encodeURIComponent(model), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(resume ? { resume: true } : {}),
+    signal
+  });
+  if (!res.ok || !res.body) throw new Error((await res.text()) || 'The agent did not start.');
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
+      const data = line.slice(5).trim();
+      if (!data || data === '[DONE]') continue;
+      let event;
+      try { event = JSON.parse(data); } catch (e) { continue; }
+      onEvent(event);
+    }
+  }
+}
+
+/* Approvals that are still pending, for example after a page reload. */
+async function loadPendingApprovals() {
+  const bar = document.getElementById('approvalBar');
+  if (!bar) return;
+  let pending = [];
+  if (chatMode === 'agent') {
+    try {
+      const res = await fetch('/v1/approvals');
+      if (res.ok) {
+        const data = await res.json();
+        pending = (data.approvals || []).filter(item => item.status === 'pending');
+      }
+    } catch (e) {
+      pending = [];
+    }
+  }
+  bar.innerHTML = '';
+  // The paused message already shows its own row; the bar is for the rest.
+  if (document.querySelector('#chat .approval-row')) pending = [];
+  bar.hidden = !pending.length;
+  if (!pending.length) return;
+  const head = document.createElement('div');
+  head.className = 'approval-head';
+  head.textContent = 'Pending approvals';
+  bar.appendChild(head);
+  for (const item of pending) {
+    const row = document.createElement('div');
+    row.className = 'approval-row';
+    const label = document.createElement('span');
+    label.textContent = item.tool + ' · task ' + String(item.task_id || '').slice(0, 8);
+    const yes = document.createElement('button');
+    yes.className = 'btn small';
+    yes.textContent = 'Approve';
+    const no = document.createElement('button');
+    no.className = 'btn small danger';
+    no.textContent = 'Deny';
+    yes.onclick = () => decidePendingApproval(item, true);
+    no.onclick = () => decidePendingApproval(item, false);
+    row.appendChild(label);
+    row.appendChild(yes);
+    row.appendChild(no);
+    bar.appendChild(row);
+  }
+}
+
+async function decidePendingApproval(item, ok) {
+  try {
+    const res = await fetch('/v1/approvals/' + item.id + '/' + (ok ? 'approve' : 'deny'), { method: 'POST' });
+    if (!res.ok) throw new Error('the approval request failed');
+  } catch (e) {
+    showToast(e.message);
+    return;
+  }
+  await loadPendingApprovals();
+  if (!item.deferred) {
+    showToast(ok ? 'Approved.' : 'Denied.');
+    return;
+  }
+  if (isStreaming) return;
+  await continueAgentTask(item.task_id, ok ? 'Approved the tool' : 'Denied the tool');
+}
+
+/* Continue a paused task in a new message, for example after a reload. */
+async function continueAgentTask(taskId, label) {
+  const model = document.getElementById('modelSelect').value;
+  const assistantMsg = { role: 'assistant', content: '', trace: [] };
+  messages.push(assistantMsg);
+  render();
+  const last = document.getElementById('chat').lastChild;
+  const main = last.querySelector('.msg-main');
+  const textEl = last.querySelector('.msg-text');
+  if (textEl) textEl.innerHTML = '<span class="typing"><span></span><span></span><span></span></span>';
+  const paint = () => {
+    if (!main) return;
+    const old = main.querySelector('.activity');
+    const card = activityEl(assistantMsg.trace);
+    card.open = true;
+    if (old) old.replaceWith(card);
+    else main.insertBefore(card, main.querySelector('.msg-actions'));
+  };
+  const step = (name, status, detail) => {
+    const found = assistantMsg.trace.find(entry => entry.step === name);
+    if (found) {
+      found.status = status || found.status;
+      if (detail) found.detail = detail;
+    } else {
+      assistantMsg.trace.push({ step: name, status: status || 'done', detail: detail || '' });
+    }
+    paint();
+  };
+  const onEvent = (event) => {
+    if (event.step === 'answer') {
+      assistantMsg.content = event.detail || '';
+      if (textEl) {
+        textEl.innerHTML = renderMarkdown(assistantMsg.content);
+        textEl.dir = isRtl(assistantMsg.content) ? 'rtl' : 'auto';
+      }
+      step('Answer ready', 'done', '');
+    } else if (event.step === 'error') {
+      assistantMsg.content = 'Error: ' + (event.detail || 'the agent failed');
+      if (textEl) textEl.innerHTML = renderMarkdown(assistantMsg.content);
+      step('Failed', 'failed', event.detail || '');
+    } else if (event.step === 'approval') {
+      step('Approval needed', 'running', event.tool || '');
+    } else if (event.step === 'tool') {
+      const detail = String(event.detail || '');
+      const toolName = (detail.split(' ')[0] || 'Tool').replace(/:$/, '');
+      const output = detail.startsWith(toolName + ':') ? detail.slice(toolName.length + 1).trim() : detail;
+      step('Tool ' + toolName, event.status || 'done', output);
+    } else if (event.step === 'resume') {
+      step(label + ' · continued', 'done', '');
+    } else if (event.step !== 'done') {
+      step('Planning the task', event.status || 'done', event.detail || '');
+    }
+  };
+  isStreaming = true;
+  updateSendButton(true);
+  abortController = new AbortController();
+  try {
+    await readAgentEvents(taskId, model, true, onEvent, abortController.signal);
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      step('Stopped', 'failed', 'You stopped the run.');
+    } else {
+      assistantMsg.content = 'Error: ' + e.message;
+      if (textEl) textEl.innerHTML = renderMarkdown(assistantMsg.content);
+      step('Failed', 'failed', e.message);
+    }
+  } finally {
+    isStreaming = false;
+    updateSendButton(false);
+    abortController = null;
+    const lastStep = assistantMsg.trace[assistantMsg.trace.length - 1];
+    if (lastStep && lastStep.status === 'running') lastStep.status = 'done';
+    const settled = settleTrace(assistantMsg.trace);
+    const card = main.querySelector('.activity');
+    if (card) card.replaceWith(activityEl(settled, false));
+    saveCurrentChat();
+    loadPendingApprovals();
+  }
+}
+
+async function runAgentTask(text, editIdx) {
+  if (isStreaming) return;
+  if (editIdx !== null) {
+    messages = messages.slice(0, editIdx + 1);
+    messages[editIdx].content = text;
+  } else {
+    messages.push({ role: 'user', content: text });
+  }
+  const assistantMsg = { role: 'assistant', content: '', trace: [] };
+  messages.push(assistantMsg);
+  render();
+  const last = document.getElementById('chat').lastChild;
+  const textEl = last.querySelector('.msg-text');
+  const main = last.querySelector('.msg-main');
+  if (textEl) textEl.innerHTML = '<span class="typing"><span></span><span></span><span></span></span>';
+  const paint = () => {
+    if (!main) return;
+    const old = main.querySelector('.activity');
+    const card = activityEl(assistantMsg.trace);
+    card.open = true;
+    if (old) old.replaceWith(card);
+    else main.insertBefore(card, main.querySelector('.msg-actions'));
+  };
+  const step = (name, status, detail) => {
+    const existing = assistantMsg.trace.find(item => item.step === name);
+    if (existing) {
+      existing.status = status || existing.status;
+      if (detail) existing.detail = detail;
+    } else {
+      assistantMsg.trace.push({ step: name, status: status || 'done', detail: detail || '' });
+    }
+    paint();
+  };
+  const model = document.getElementById('modelSelect').value;
+  let taskId = null;
+
+  const showApproval = (event) => {
+    if (!main) return;
+    const box = document.createElement('div');
+    box.className = 'approval-row';
+    const label = document.createElement('span');
+    label.textContent = 'Allow ' + (event.tool || 'this tool') + ' to run?';
+    const yes = document.createElement('button');
+    yes.className = 'btn small';
+    yes.textContent = 'Approve';
+    const no = document.createElement('button');
+    no.className = 'btn small danger';
+    no.textContent = 'Deny';
+    const decide = async (ok) => {
+      yes.disabled = true;
+      no.disabled = true;
+      try {
+        const res = await fetch('/v1/approvals/' + event.approval_id + '/' + (ok ? 'approve' : 'deny'), { method: 'POST' });
+        if (!res.ok) throw new Error('the approval request failed');
+        step(ok ? 'Approved ' + event.tool : 'Denied ' + event.tool, ok ? 'done' : 'failed', '');
+        box.remove();
+        isStreaming = true;
+        updateSendButton(true);
+        await readStream(true);
+      } catch (err) {
+        if (err.name === 'AbortError') step('Stopped', 'failed', 'You stopped the run.');
+        else step('Approval failed', 'failed', err.message);
+      } finally {
+        settle();
+      }
+    };
+    yes.onclick = () => decide(true);
+    no.onclick = () => decide(false);
+    box.appendChild(label);
+    box.appendChild(yes);
+    box.appendChild(no);
+    main.insertBefore(box, main.querySelector('.msg-actions'));
+  };
+
+  const handleEvent = (event) => {
+    if (event.step === 'answer') {
+      assistantMsg.content = event.detail || '';
+      if (textEl) {
+        textEl.innerHTML = renderMarkdown(assistantMsg.content);
+        textEl.dir = isRtl(assistantMsg.content) ? 'rtl' : 'auto';
+      }
+      step('Answer ready', 'done', '');
+    } else if (event.step === 'done') {
+      step('Finished', 'done', '');
+    } else if (event.step === 'error') {
+      assistantMsg.content = 'Error: ' + (event.detail || 'the agent failed');
+      if (textEl) textEl.innerHTML = renderMarkdown(assistantMsg.content);
+      step('Failed', 'failed', event.detail || '');
+    } else if (event.step === 'approval') {
+      step('Approval needed', 'running', event.tool || '');
+      showApproval(event);
+    } else if (event.step === 'tool') {
+      const detail = String(event.detail || '');
+      const toolName = (detail.split(' ')[0] || 'Tool').replace(/:$/, '');
+      const output = detail.startsWith(toolName + ':') ? detail.slice(toolName.length + 1).trim() : detail;
+      step('Tool ' + toolName, event.status || 'done', output);
+    } else if (event.step === 'resume') {
+      step('Continued after approval', 'done', '');
+    } else {
+      step('Planning the task', event.status || 'done', event.detail || '');
+    }
+  };
+
+  const settle = () => {
+    isStreaming = false;
+    updateSendButton(false);
+    abortController = null;
+    if (Array.isArray(assistantMsg.trace) && assistantMsg.trace.length) {
+      const lastStep = assistantMsg.trace[assistantMsg.trace.length - 1];
+      if (lastStep.status === 'running' && !main.querySelector('.approval-row')) lastStep.status = 'done';
+    }
+    saveCurrentChat();
+    loadPendingApprovals();
+  };
+
+  const readStream = async (resume) => {
+    if (!abortController) abortController = new AbortController();
+    await readAgentEvents(taskId, model, resume, handleEvent, abortController.signal);
+  };
+
+  isStreaming = true;
+  updateSendButton(true);
+  abortController = new AbortController();
+  try {
+    step('Planning the task', 'running', '');
+    const created = await fetch('/v1/agent/tasks', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: text, mode: 'agent' })
+    });
+    const task = await created.json();
+    if (!created.ok) throw new Error((task && task.error && task.error.message) || 'Could not create the task.');
+    assistantMsg.trace[assistantMsg.trace.length - 1].status = 'done';
+    step('Task created', 'done', task.id);
+    taskId = task.id;
+    await readStream(false);
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      step('Stopped', 'failed', 'You stopped the run.');
+    } else {
+      assistantMsg.content = 'Error: ' + e.message;
+      if (textEl) textEl.innerHTML = renderMarkdown(assistantMsg.content);
+      step('Failed', 'failed', e.message);
+    }
+  } finally {
+    settle();
+  }
+}
+
+async function send() {
+  const input = document.getElementById('prompt');
+  const prompt = input.value.trim();
+  const editIdx = editingIndex;
+  editingIndex = null;
+  if (!prompt && !attachedFiles.length) return;
+
+  const parts = [];
+  if (prompt) parts.push({ type: 'text', text: prompt });
+  const textBlocks = [];
+  for (const entry of attachedFiles) {
+    if (entry.kind === 'text') {
+      const text = await fileToText(entry.file);
+      textBlocks.push('File: ' + entry.file.name + '\n' + text);
+    } else if (entry.kind === 'image') {
+      const url = await fileToDataUrl(entry.file);
+      parts.push({ type: 'image_url', image_url: { url } });
+    } else {
+      const extracted = await extractWithServer(entry.file);
+      const body = extracted && typeof extracted.text === 'string' ? extracted.text.trim() : '';
+      if (body) {
+        textBlocks.push('File: ' + entry.file.name + '\n' + body.slice(0, 20000));
+        if (Array.isArray(extracted.notes) && extracted.notes.length) {
+          textBlocks.push('Note from file reader: ' + extracted.notes.join('; '));
+        }
+      } else {
+        textBlocks.push('File: ' + entry.file.name + ' (binary, ' + formatBytes(entry.file.size) + '). No text could be read from this format.');
+      }
+    }
+  }
+  if (textBlocks.length) parts.unshift({ type: 'text', text: textBlocks.join('\n\n') });
+  if (!prompt && !textBlocks.length && attachedFiles.length) parts.push({ type: 'text', text: 'Describe these images.' });
+  const content = parts.length === 1 && parts[0].type === 'text' ? parts[0].text : parts;
+
+  if (chatMode === 'agent') {
+    if (typeof content !== 'string') {
+      showToast('Agent mode uses text only. Switch to Chat mode for images.');
+      return;
+    }
+    const taskText = prompt || content;
+    if (taskText) {
+      input.value = '';
+      input.style.height = 'auto';
+      attachedFiles = [];
+      renderFiles();
+      await runAgentTask(taskText, editIdx);
+    }
+    return;
+  }
+  input.value = '';
+  input.style.height = 'auto';
+  input.style.overflowY = 'hidden';
+  attachedFiles = [];
+  renderFiles();
+  let webResults = [];
+  const trace = [];
+  let liveCard = null;
+  if (webMode && prompt) {
+    trace.push({ step: 'Planning the search', status: 'done', detail: webQuery(prompt) });
+    trace.push({ step: 'Searching the web', status: 'running', detail: '' });
+    liveCard = showActivityCard(trace);
+    try {
+      webResults = await searchWeb(webQuery(prompt));
+      trace[1].status = 'done';
+      trace[1].detail = webResults.length + ' source(s)';
+      trace.push({ step: 'Reading sources', status: 'running', detail: '' });
+      paintActivityCard(liveCard, trace);
+    } catch (e) {
+      paintActivityCard(liveCard, trace);
+      showToast('Web search failed. I will answer without sources.');
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  await performSend(content, editIdx, webResults, trace);
+  // The live card and the saved bubble both hold the same trace now. The
+  // bubble already carries the settled card (performSend settles it once
+  // streaming ends); drop the live copy so only one card remains.
+  if (liveCard) liveCard.remove();
+  document.querySelectorAll('#liveActivity').forEach(el => el.remove());
+}
+function handleSendClick() {
+  if (isStreaming) { abortController?.abort(); return; }
+  send();
+}
+function updateSendButton(streaming) {
+  const btn = document.getElementById('sendBtn');
+  if (streaming) {
+    btn.innerHTML = icon('nlm-stop');
+    btn.classList.add('stop');
+    btn.title = 'Stop';
+    btn.setAttribute('aria-label', 'Stop');
+    btn.style.animation = 'pulseGlow 1.6s infinite';
+  } else {
+    btn.innerHTML = icon('nlm-send');
+    btn.classList.remove('stop');
+    btn.title = 'Send';
+    btn.setAttribute('aria-label', 'Send');
+    btn.style.animation = '';
+  }
+}
+
+function languageInstruction(userText) {
+  const mode = replyLanguageSetting();
+  if (mode === 'fa') return 'Reply in Persian (فارسی) only. Use natural Persian and correct punctuation. Do not answer in English.';
+  if (mode === 'en') return 'Reply in English only. Do not answer in another language.';
+  if (mode === 'ar') return 'Reply in Arabic only. Use natural Arabic and correct punctuation.';
+  if (mode === 'tr') return 'Reply in Turkish only. Use natural Turkish.';
+  if (isRtl(userText)) return 'The user wrote in a right-to-left language (Persian or Arabic). Reply in the same language only. For Persian, use natural Persian. Do not switch to English.';
+  return 'Reply in the same language as the user\'s last message. Do not switch languages.';
+}
+function styleInstruction() {
+  const style = replyStyleSetting();
+  if (style === 'concise') return 'Keep the answer short. Use at most six bullet points.';
+  if (style === 'detailed') return 'Start with a short summary, then give the details and the main trade-offs.';
+  if (style === 'code') return 'Put runnable code first in a fenced block, then a short explanation.';
+  return 'Answer clearly and directly. Always use Markdown: short paragraphs, **bold** key terms, and lists when useful.';
+}
+
+function isUserFact(item) {
+  const text = String(item || '').trim();
+  if (!text || text.length > 160) return false;
+  if (/[?؟]/.test(text)) return false;
+  if (/^(can|could|would|should|will|may|might|please|explain|describe|write|show|tell|help|answer|provide|generate)\b/i.test(text)) return false;
+  if (/^(می‌توان|می توان|می‌توانم|می توانم|لطفا|لطفاً|توضیح|بنویس|نشان|بگو|کمک|پاسخ|انجام)\b/.test(text)) return false;
+  if (/\b(the assistant|assistant can|ai can|nimblelm can)\b/i.test(text)) return false;
+  return true;
+}
+function parseMemoryJson(content) {
+  const cleaned = String(content || '').replace(/```json/gi, '').replace(/```/g, '').trim();
+  const match = cleaned.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  const parsed = safeParse(match[0], null);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const out = { ...EMPTY_MEMORY };
+  const seen = new Set();
+  for (const key of Object.keys(EMPTY_MEMORY)) {
+    if (Array.isArray(parsed[key])) {
+      out[key] = parsed[key]
+        .filter(x => typeof x === 'string')
+        .map(x => x.trim())
+        .filter(x => isUserFact(x))
+        .filter(x => {
+          const k = x.toLowerCase();
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        })
+        .slice(0, 8);
+    }
+  }
+  // move obvious preference phrases out of facts
+  const move = out.facts.filter(x => /^(prefers?|likes?|favorites?|wants?)\b/i.test(x));
+  if (move.length) {
+    out.facts = out.facts.filter(x => !move.includes(x));
+    for (const item of move) {
+      if (!out.preferences.some(p => p.toLowerCase() === item.toLowerCase())) out.preferences.push(item);
+    }
+    out.preferences = out.preferences.slice(0, 8);
+  }
+  return out;
+}
+async function summarizeMemory(force = false) {
+  if (messages.length < 2) return;
+  const lastUser = [...messages].reverse().find(m => m.role === 'user');
+  const lastUserText = lastUser ? messageText(lastUser) : '';
+  if (!force && isGreetingOnly(lastUserText)) return;
+  const factSignals = /(\bI am\b|\bI'm\b|\bmy\b|\bI use\b|\bI like\b|\bI prefer\b|\bI have\b|\bI need\b|\bI want\b|\bI work\b|\bI live\b|\bI run\b|\bI study\b|\bI speak\b|\bcall me\b|\bname is\b|\bremember\b|(^|\s)من(\s|$|[،,.])|هستم|دارم|می‌خواهم|دوست دارم|(^|\s)نام(\s|$)|(^|\s)اسم(\s|$)|ساکن)/i;
+  if (!force && !factSignals.test(lastUserText)) return;
+  const last = messages[messages.length - 1];
+  if (!last || last.role !== 'assistant') return;
+  if (typeof last.content === 'string' && (last.content.startsWith('Error') || last.content.includes('[stopped]'))) return;
+  const conversation = messages.filter(m => m.role === 'user').map(m => 'User: ' + messageText(m)).join('\n').slice(-6000);
+  const prompt = [
+    'You maintain a structured memory for an AI assistant.',
+    'Read only the user messages. Ignore the assistant messages completely.',
+    'Read the conversation and the existing memory.',
+    'Return ONLY a JSON object with these keys: facts, preferences, decisions, constraints.',
+    'Each value is an array of short strings (max 12 words each).',
+    'Use only facts the user explicitly stated. Never guess, infer, or copy assistant text.',
+    'Keep names, numbers, and product names exactly as the user wrote them. Do not translate or transliterate.',
+    'Do not store greetings, test strings, apologies, questions, requests, tasks, or anything the assistant said it can do.',
+    'Store only stable facts about the user: identity, location, work, tools, language, preferences and limits.',
+    'Merge with the existing memory and remove items the user corrected.',
+    'If there is nothing, return empty arrays.',
+    'Example: {"facts":["Uses Windows 11"],"preferences":["Prefers Persian replies"],"decisions":[],"constraints":[]}'
+  ].join('\n');
+  try {
+    const model = document.getElementById('modelSelect').value;
+    const res = await fetch('/v1/chat/completions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: model,
+        messages: [
+          { role: 'system', content: 'Reply with JSON only. Be accurate. Never invent facts.' },
+          { role: 'user', content: 'Existing memory:\n' + JSON.stringify(aiMemory) + '\n\n' + prompt + '\n\nConversation:\n' + conversation }
+        ],
+        stream: false,
+        temperature: 0.2,
+        max_tokens: 180
+      })
+    });
+    const data = await res.json();
+    const content = data.choices?.[0]?.message?.content || data.choices?.[0]?.delta?.content;
+    const parsed = parseMemoryJson(content);
+    if (parsed && !memoryIsEmpty(parsed)) {
+      aiMemory = parsed;
+      saveMemory();
+      const editor = document.getElementById('memoryEditor');
+      if (editor && document.getElementById('settingsModal').classList.contains('open')) editor.value = JSON.stringify(aiMemory, null, 2);
+    }
+  } catch (e) {}
+}
+
+async function refineMemory() {
+  const editor = document.getElementById('memoryEditor');
+  if (editor) {
+    const parsed = parseMemoryJson(editor.value);
+    if (parsed) { aiMemory = parsed; saveMemory(); }
+  }
+  await summarizeMemory(true);
+  if (editor) editor.value = JSON.stringify(aiMemory, null, 2);
+  renderMemoryEditor();
+}
+
+function titleFromUser(text) {
+  const clean = (text || '').replace(/[#*_`>~]/g, ' ').replace(/[.,!?،؛:;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const skip = new Set(['hi','hello','hey','سلام','درود','هلو','i','am','is','are','the','a','an','and','or','to','of','in','on','for','with','my','me','you','your','what','whats','who','when','where','why','how','answer','sentence','please','tell','explain','show','write','make','short','brief','one','two','give','me','their','hex','codes','bold','word','heading','markdown','table','use','compare','comparison','small','key','difference','can','could','would','should','do','does','it','this','that','من','است','و','را','به','از','که','این','آن','می','کنم','دارم','دوست','چه','چی','چگونه','کجا','کی','بده','بگو','توضیح','یک','دو','جمله','لطفا','لطفاً','می‌توانی','می‌توانم','انجام','دهی','کن']);
+  const words = clean.split(/\s+/).filter(w => w && !skip.has(w.toLowerCase()));
+  const seen = new Set();
+  const unique = [];
+  for (const word of words) {
+    const key = word.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(word);
+  }
+  return unique.slice(0, 4).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+function isGreetingOnly(text) {
+  const t = (text || '').trim().toLowerCase().replace(/[!.?،؟]+$/g, '');
+  return ['hi','hello','hey','سلام','هلو','درود','hi there','hello there','good morning','good evening','صبح بخیر','عصر بخیر'].includes(t);
+}
+async function updateTitle() {
+  if (titleManual || messages.length < 2) return;
+  const userMessages = messages.filter(m => m.role === 'user').map(messageText).map(t => t.trim()).filter(t => t && !isGreetingOnly(t));
+  if (!userMessages.length) return;
+  const userText = userMessages[userMessages.length - 1];
+  if (userText.length < 4) return;
+  const allUserText = messages.filter(m => m.role === 'user').map(messageText).join(' ');
+  const current = (document.getElementById('chatTitle').value || '').trim();
+  const generic = ['', 'chat', 'new chat', 'hello', 'hi', 'سلام'];
+  const prompt = [
+    'Create a short title for this conversation.',
+    'Use only words or ideas that appear in the user messages.',
+    '3 to 5 words. Use the same language as the user messages. No punctuation. No quotes. No greetings.',
+    'Keep names and numbers exactly as the user wrote them. Do not translate or transliterate.',
+    'Do not invent names, numbers, or facts.',
+    'Reply with the title only. If there is no clear topic, reply: New chat'
+  ].join('\n');
+  try {
+    const model = document.getElementById('modelSelect').value;
+    const res = await fetch('/v1/chat/completions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: model,
+        messages: [
+          { role: 'system', content: 'Use the same language as the user messages. Be accurate. Never invent facts.' },
+          { role: 'user', content: prompt + '\n\nUser messages:\n' + allUserText.slice(0, 4000) }
+        ],
+        stream: false,
+        temperature: 0.2,
+        max_tokens: 24
+      })
+    });
+    const data = await res.json();
+    const content = data.choices?.[0]?.message?.content || data.choices?.[0]?.delta?.content;
+    let title = String(content || '').split('\n')[0].trim()
+      .replace(/["'`]/g, '')
+      .replace(/[#*_>~]/g, ' ')
+      .replace(/[.,!?،؛:;]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const words = title.split(/\s+/).filter(Boolean);
+    if (words.length > 6) title = words.slice(0, 6).join(' ');
+    const lower = title.toLowerCase();
+    if (!title || ['chat','hello','hi','hey','new chat','سلام'].includes(lower)) return;
+    const userWords = new Set(allUserText.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1));
+    const titleWords = lower.split(/\s+/).filter(w => w.length > 2);
+    // reject any title that adds a word the user did not write
+    const invented = titleWords.filter(w => !userWords.has(w));
+    const finalTitle = (titleWords.length && invented.length === 0) ? title : titleFromUser(userText);
+    if (!finalTitle || ['chat','hello','hi','new chat'].includes(finalTitle.toLowerCase())) return;
+    if (current && !generic.includes(current.toLowerCase()) && finalTitle.toLowerCase() !== current.toLowerCase()) {
+      const currentWords = new Set(current.toLowerCase().split(/\s+/));
+      const same = finalTitle.toLowerCase().split(/\s+/).filter(w => currentWords.has(w)).length;
+      if (same >= 2) return;
+    }
+    document.getElementById('chatTitle').value = finalTitle;
+    lastTitle = finalTitle;
+    saveCurrentChat();
+  } catch (e) {}
+}
+
+function newChat() {
+  if (isStreaming) { showToast('Stop the current reply before starting a new chat.'); return; }
+  saveCurrentChat();
+  closeChatMenu();
+  const chat = { id: newChatId(), title: 'New chat', messages: [], manual: false, pinned: false, updatedAt: Date.now() };
+  chats.unshift(chat);
+  activeChatId = chat.id;
+  messages = chat.messages;
+  attachedFiles = [];
+  editingIndex = null;
+  titleManual = false;
+  lastTitle = 'New chat';
+  document.getElementById('chatTitle').value = lastTitle;
+  saveChats();
+  render();
+  renderChatList();
+  renderFiles();
+  document.getElementById('prompt').focus();
+}
+
+function buildPayload() {
+  return {
+    version: 1,
+    syncId: getSyncId(),
+    title: document.getElementById('chatTitle').value,
+    messages,
+    memory: aiMemory,
+    profile: safeParse(localStorage.getItem(PROFILE_KEY) || '{}', {})
+  };
+}
+function applyPayload(data) {
+  if (!data || typeof data !== 'object') throw new Error('empty sync data');
+  if (Array.isArray(data.messages)) messages = data.messages;
+  if (data.memory && typeof data.memory === 'object') {
+    aiMemory = { ...EMPTY_MEMORY };
+    for (const key of Object.keys(EMPTY_MEMORY)) if (Array.isArray(data.memory[key])) aiMemory[key] = data.memory[key].filter(x => typeof x === 'string').slice(0, 12);
+  }
+  if (typeof data.title === 'string') {
+    document.getElementById('chatTitle').value = data.title;
+    lastTitle = data.title;
+    titleManual = true;
+    localStorage.setItem(TITLE_KEY, data.title);
+    localStorage.setItem(TITLE_MANUAL_KEY, '1');
+  }
+  if (data.profile && typeof data.profile === 'object') localStorage.setItem(PROFILE_KEY, JSON.stringify(data.profile));
+  saveCurrentChat();
+  saveMemory();
+  render();
+  const editor = document.getElementById('memoryEditor');
+  if (editor) editor.value = JSON.stringify(aiMemory, null, 2);
+  renderMemoryEditor();
+}
+function exportData() {
+  const blob = new Blob([JSON.stringify(buildPayload(), null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'nimblelm-export.json'; a.click();
+  URL.revokeObjectURL(url);
+}
+function importData(files) {
+  if (!files || !files.length) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try { applyPayload(JSON.parse(e.target.result)); }
+    catch (err) { alert('Invalid import file'); }
+  };
+  reader.readAsText(files[0]);
+}
+function getCloudConfig() {
+  return safeParse(localStorage.getItem('nimblelm_cloud') || '{}', {});
+}
+function saveCloudConfig() {
+  localStorage.setItem('nimblelm_cloud', JSON.stringify({
+    endpoint: document.getElementById('cloudEndpoint').value.trim(),
+    token: document.getElementById('cloudToken').value.trim()
+  }));
+}
+function cloudHeaders(token) {
+  const h = { 'Content-Type': 'application/json' };
+  if (token) h.Authorization = 'Bearer ' + token;
+  return h;
+}
+async function cloudPush() {
+  saveCloudConfig();
+  const { endpoint, token } = getCloudConfig();
+  if (!endpoint) { alert('Add a cloud sync endpoint first.'); return; }
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: cloudHeaders(token),
+      body: JSON.stringify(buildPayload())
+    });
+    if (!res.ok) throw new Error(await res.text() || res.statusText);
+    alert('Upload complete.');
+  } catch (e) {
+    alert('Upload failed: ' + e.message);
+  }
+}
+async function cloudPull() {
+  saveCloudConfig();
+  const { endpoint, token } = getCloudConfig();
+  if (!endpoint) { alert('Add a cloud sync endpoint first.'); return; }
+  const url = endpoint + (endpoint.includes('?') ? '&' : '?') + 'id=' + encodeURIComponent(getSyncId());
+  try {
+    const res = await fetch(url, { headers: cloudHeaders(token) });
+    if (!res.ok) throw new Error(await res.text() || res.statusText);
+    applyPayload(await res.json());
+    alert('Download complete.');
+  } catch (e) {
+    alert('Download failed: ' + e.message);
+  }
+}
+
+document.getElementById('chatTitle').addEventListener('input', () => {
+  titleManual = true;
+  lastTitle = document.getElementById('chatTitle').value.trim() || 'New chat';
+  saveCurrentChat();
+});
+document.getElementById('prompt').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendClick(); }
+});
+document.getElementById('prompt').addEventListener('input', function () {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 150) + 'px';
+  this.style.overflowY = this.scrollHeight > 150 ? 'auto' : 'hidden';
+});
+document.addEventListener('click', (e) => {
+  const menu = document.getElementById('plusMenu');
+  if (menu && !menu.contains(e.target) && !e.target.closest('#plusBtn')) menu.classList.remove('open');
+  if (!e.target.closest('.chat-menu') && !e.target.closest('.chat-tools')) closeChatMenu();
+});
+document.getElementById('chat').addEventListener('click', (e) => {
+  const button = e.target.closest('.code-copy');
+  if (!button) return;
+  const code = button.closest('.code-block')?.querySelector('code')?.innerText || '';
+  navigator.clipboard?.writeText(code).then(() => {
+    button.textContent = 'Copied';
+    setTimeout(() => { button.textContent = 'Copy'; }, 1400);
+  }).catch(() => showToast('Copy failed.'));
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeSettings();
+    closeChatSettings();
+    closePlusMenu();
+    closeChatMenu();
+  }
+});
+window.addEventListener('resize', () => { closePlusMenu(); closeChatMenu(); });
+document.querySelectorAll('.modal-backdrop').forEach(b => {
+  b.addEventListener('click', (e) => { if (e.target === b) b.classList.remove('open'); });
+});
+
+if (lastTitle && lastTitle !== 'New chat') document.getElementById('chatTitle').value = lastTitle;
+if (savedSettings.palette) applyPalette(savedSettings.palette, false);
+else if (savedSettings.accent) applyAccent(savedSettings.accent, false);
+renderMemory();
+renderFiles();
+render();
+renderChatList();
+updateWebButton();
+applyChatMode();
+updateModelStatus();
+loadModels();
+loadPendingApprovals();
+</script>
+<script>
+/* Settings tab switching. General opens by default each time the modal opens. */
+async function refreshModels() {
+  const sel = document.getElementById('defaultModelSelect');
+  if (!sel) return;
+  try {
+    const res = await fetch('/v1/models'); const data = await res.json();
+    sel.innerHTML = (data.data || []).map(m => `<option value="${m.id}" ${m.id === data.default ? 'selected' : ''}>${m.id} ${m.available ? '' : '(unavailable)'}</option>`).join('');
+    const caps = document.getElementById('modelCaps');
+    if (caps) caps.textContent = 'Default: ' + (data.default || '') + ' | ' + (data.data || []).length + ' backends';
+  } catch (e) { if (sel) sel.innerHTML = '<option>unavailable</option>'; }
+}
+function applyReasoning(v) { localStorage.setItem('nimblelm_show_reasoning', v); }
+function applySpeculative(v) { localStorage.setItem('nimblelm_speculative_mode', v); }
+function applySearchDetail(v) { localStorage.setItem('nimblelm_search_detail', v); }
+function applyAgentRisk(v) {
+  fetch('/v1/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent_risk: v }) }).catch(() => {});
+}
+async function refreshAgentSummary() {
+  const box = document.getElementById('agentSummary'); if (!box) return;
+  try {
+    const res = await fetch('/v1/approvals'); const data = await res.json();
+    const pending = (data.approvals || []).filter(a => a.status === 'pending').length;
+    box.textContent = pending ? pending + ' pending approval(s).' : 'No pending approvals.';
+  } catch (e) { box.textContent = 'Approvals unavailable.'; }
+}
+refreshAgentSummary();
+var activeAgentTaskId = null;
+async function createAgentTask() {
+  const input = document.getElementById('agentTaskInput');
+  const task = (input.value || '').trim();
+  if (!task) return;
+  try {
+    const res = await fetch('/v1/agent/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: task }) });
+    const data = await res.json();
+    activeAgentTaskId = data.id;
+    input.value = '';
+    await refreshAgentTasks();
+    await viewAgentTask(data.id);
+  } catch (e) { alert('Failed to create task'); }
+}
+function renderAgentTaskList(box, items) {
+  box.innerHTML = '';
+  items.forEach(function (t) {
+    const row = document.createElement('div');
+    row.className = 'settings-row';
+    const btn = document.createElement('button');
+    btn.className = 'btn small secondary';
+    btn.textContent = t.id || '';
+    btn.onclick = function () { selectAgentTask(t.id); };
+    const span = document.createElement('span');
+    span.className = 'help';
+    span.textContent = (t.status || '') + ' - ' + String(t.task || '').slice(0, 40);
+    row.appendChild(btn);
+    row.appendChild(span);
+    box.appendChild(row);
+  });
+}
+
+async function refreshAgentTasks() {
+  const box = document.getElementById('agentTasksList'); if (!box) return;
+  try {
+    const res = await fetch('/v1/agent/tasks');
+    const data = await res.json();
+    const items = data.tasks || [];
+    if (!items.length) { box.innerHTML = '<div class="help">No tasks yet.</div>'; return; }
+    renderAgentTaskList(box, items);
+  } catch (e) { box.innerHTML = '<div class="help">Failed to load tasks.</div>'; }
+}
+async function selectAgentTask(id) {
+  activeAgentTaskId = id;
+  await viewAgentTask(id);
+}
+async function viewAgentTask(id) {
+  const box = document.getElementById('agentEvents'); if (!box) return;
+  try {
+    const tRes = await fetch('/v1/agent/tasks/' + id);
+    const t = await tRes.json();
+    const res = await fetch('/v1/agent/tasks/' + id + '/events');
+    const data = await res.json();
+    const evs = data.events || [];
+    let html = evs.map(e => '<div class="help">' + (e.step || '') + ' - ' + (e.status || '') + (e.detail ? ': ' + e.detail : '') + '</div>').join('');
+    if (t.result) html += '<div class="help"><strong>Result:</strong> ' + String(t.result).slice(0,500) + '</div>';
+    if (!evs.length && !t.result) html = '<div class="help">No events.</div>';
+    box.innerHTML = html;
+  } catch (e) { box.innerHTML = '<div class="help">Failed to load events.</div>'; }
+}
+async function runAgentTool() {
+  if (!activeAgentTaskId) { alert('Create a task first.'); return; }
+  const name = (document.getElementById('agentToolName').value || '').trim();
+  if (!name) return;
+  let args = {};
+  try { args = JSON.parse(document.getElementById('agentToolArgs').value || '{}'); } catch (e) { alert('Invalid JSON arguments'); return; }
+  const box = document.getElementById('agentToolResult');
+  try {
+    const res = await fetch('/v1/agent/tasks/' + activeAgentTaskId + '/tools', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name, arguments: args }) });
+    const data = await res.json();
+    if (box) box.innerHTML = '<div class="help"><pre style="white-space:pre-wrap">' + JSON.stringify(data, null, 2) + '</pre></div>';
+    await viewAgentTask(activeAgentTaskId);
+    await refreshApprovals();
+  } catch (e) { if (box) box.innerHTML = '<div class="help">Tool call failed.</div>'; }
+}
+async function refreshApprovals() {
+  const box = document.getElementById('approvalsList'); if (!box) return;
+  try {
+    const res = await fetch('/v1/approvals'); const data = await res.json();
+    const items = data.approvals || [];
+    if (!items.length) { box.innerHTML = '<div class="help">No pending approvals.</div>'; return; }
+    box.innerHTML = items.map(a => `<div class="settings-row"><span>${a.tool} (${a.status})</span><span style="display:flex;gap:.3rem"><button class="btn small" onclick="decideApproval('${a.id}',true)">Approve</button><button class="btn small danger" onclick="decideApproval('${a.id}',false)">Deny</button></span></div>`).join('');
+  } catch (e) { box.innerHTML = '<div class="help">Failed to load approvals.</div>'; }
+}
+async function decideApproval(id, ok) {
+  await fetch('/v1/approvals/' + id + '/' + (ok ? 'approve' : 'deny'), { method: 'POST' });
+  refreshApprovals();
+}
+async function refreshSkills() {
+  const box = document.getElementById('skillsList'); if (!box) return;
+  try {
+    const res = await fetch('/v1/skills'); const data = await res.json();
+    const items = data.skills || [];
+    if (!items.length) { box.innerHTML = '<div class="help">No skills found.</div>'; return; }
+    box.innerHTML = items.map(s => `<div class="settings-row"><span>${s.name || s.slug}</span><span class="help">${s.description || ''}</span></div>`).join('');
+  } catch (e) { box.innerHTML = '<div class="help">Failed to load skills.</div>'; }
+}
+async function refreshMcp() {
+  const box = document.getElementById('mcpList'); if (!box) return;
+  try {
+    const res = await fetch('/v1/mcp/servers'); const data = await res.json();
+    const items = data.servers || [];
+    if (!items.length) { box.innerHTML = '<div class="help">No MCP servers configured.</div>'; return; }
+    box.innerHTML = items.map(s => `<div class="settings-row"><span>${s.name || s.id || 'server'}</span></div>`).join('');
+  } catch (e) { box.innerHTML = '<div class="help">Failed to load MCP servers.</div>'; }
+}
+function switchSettingsTab(name) {
+  document.querySelectorAll('#settingsModal .st-panel').forEach(function (panel) {
+    panel.hidden = panel.dataset.st !== name;
+  });
+  document.querySelectorAll('#settingsModal .st-tab').forEach(function (tab) {
+    var on = tab.dataset.st === name;
+    tab.classList.toggle('active', on);
+    tab.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  var box = document.querySelector('#settingsModal .modal');
+  if (box) box.scrollTop = 0;
+}
+(function () {
+  var modal = document.getElementById('settingsModal');
+  if (!modal) return;
+  var observer = new MutationObserver(function () {
+    if (modal.classList.contains('open')) { if (modal.dataset.tabReady !== '1') { modal.dataset.tabReady = '1'; switchSettingsTab('general'); } }
+    else { modal.dataset.tabReady = ''; }
+  });
+  observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
+})();
+</script>
+<script src="agent-ui.js"></script>
+</body>
+</html>
