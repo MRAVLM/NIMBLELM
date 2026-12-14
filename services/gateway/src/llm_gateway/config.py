@@ -59,6 +59,14 @@ class Backend(BaseModel):
         default_factory=dict,
         description="Engine options merged into the request, such as num_ctx or num_batch.",
     )
+    context_tokens: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "Context window in tokens, so the gateway trims history to fit. 0 means "
+            "unknown: only max_context_chars applies."
+        ),
+    )
     max_concurrency: int | None = Field(
         default=None, ge=1, description="Requests admitted at once; None means unlimited."
     )
@@ -126,6 +134,13 @@ class GatewayConfig(BaseModel):
         default="balanced",
         description="Style used by auto_improve: balanced, concise, detailed, code or analysis.",
     )
+    warmup_backends: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Extra backends to preload at startup when warmup is on. Warm the ones the "
+            "router can pick, so the first question does not wait for a model load."
+        ),
+    )
     warmup_all: bool = Field(
         default=False,
         description=(
@@ -157,6 +172,9 @@ class GatewayConfig(BaseModel):
             raise ValueError(
                 f"default_backend '{self.default_backend}' is not a configured backend"
             )
+        for name in self.warmup_backends:
+            if name not in self.backends:
+                raise ValueError(f"warmup_backends has an unknown backend '{name}'")
         for name, backend in self.backends.items():
             for fallback in backend.fallbacks:
                 if fallback == name or fallback not in self.backends:

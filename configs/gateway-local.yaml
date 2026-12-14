@@ -7,8 +7,9 @@ default_backend: optimized
 max_context_chars: 0  # Never silently remove the user's task/history to look faster.
 cache_ttl_s: 300
 cache_max_entries: 128
-warmup: false  # Opt in only when startup loading and resident VRAM are wanted.
-warmup_all: false
+warmup: true  # Load the models the router can pick before the first question.
+warmup_backends: [fast]  # The 1.5B answers short questions; a cold load costs ~1s.
+warmup_all: false  # Loading every backend would put two 3B copies in 8GB of VRAM.
 auto_improve: false
 
 backends:
@@ -22,6 +23,7 @@ backends:
     clean_output: false
     language_lock: false
     keep_alive: 5m  # Bound idle residency; not a permanent hardware setting.
+    context_tokens: 8192  # The gateway trims history to fit this window.
     options:
       num_ctx: 8192
       num_batch: 512
@@ -40,7 +42,8 @@ backends:
     ollama_native: true
     clean_output: false
     language_lock: false
-    keep_alive: 5m
+    keep_alive: 30m  # Stay warm: a cold load adds about a second to the first reply.
+    context_tokens: 8192
     options:
       num_ctx: 8192
       num_batch: 512
@@ -60,6 +63,7 @@ backends:
     model: qwen2.5-3b
     clean_output: false
     language_lock: false
+    context_tokens: 4096  # Mirrors the server's -c 4096.
     max_concurrency: 1
     max_queue: 4
     queue_timeout_s: 60

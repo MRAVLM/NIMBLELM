@@ -10,6 +10,7 @@ from llm_gateway.config import Backend, EngineKind, GatewayConfig
 from llm_gateway.optimize import (
     ResponseCache,
     cache_key,
+    context_budget_chars,
     optimize_prompt,
     trim_messages,
     trim_request,
@@ -242,3 +243,36 @@ async def test_non_streaming_reply_is_cached() -> None:
     assert len(server.requests) == 2  # cached call did not reach the upstream
     assert stats.json()["hits"] == 1
     assert creative.headers["x-cache"] == "BYPASS"
+
+
+def test_context_budget_uses_the_smaller_limit() -> None:
+    # No limit anywhere: trimming stays off.
+    assert context_budget_chars(0, 0) == 0
+    # Only the config cap applies.
+    assert context_budget_chars(9000, 0) == 9000
+    # Only the model window applies: (4096 - 128 tokens reserved) * 2 chars.
+    assert context_budget_chars(0, 4096, 128) == 7936
+    # Both apply: the smaller one wins.
+    assert context_budget_chars(9000, 4096, 128) == 7936
+    # A missing or nonsense max_tokens falls back to the default reserve.
+    assert context_budget_chars(0, 4096) == 7680
+    assert context_budget_chars(0, 4096, "many") == 7680
+
+
+def test_long_history_is_trimmed_to_the_backend_window() -> None:
+    body = {
+        "messages": [
+            {"role": "system", "content": "S" * 100},
+            {"role": "user", "content": "A" * 4000},
+            {"role": "assistant", "content": "B" * 4000},
+            {"role": "user", "content": "C" * 4000},
+        ]
+    }
+    budget = context_budget_chars(0, 4096, 128)
+    trimmed, changed = trim_request(body, budget)
+
+    assert changed is True
+    assert trimmed["messages"][0]["content"] == "S" * 100  # the system text survives
+    assert trimmed["messages"][-1]["content"].startswith("C" * 100)  # newest turn kept
+    kept = sum(len(m["content"]) for m in trimmed["messages"][1:])
+    assert kept <= budget

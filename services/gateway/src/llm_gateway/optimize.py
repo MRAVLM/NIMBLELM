@@ -217,6 +217,33 @@ def trim_messages(messages: list[Json], max_chars: int) -> list[Json]:
     return system + kept
 
 
+# Persian and code sit near 2 characters per token, English near 4. The low value
+# keeps a dense script inside a small window instead of overflowing it.
+CHARS_PER_TOKEN = 2
+
+
+def context_budget_chars(
+    max_context_chars: int, context_tokens: int, max_tokens: Any = None
+) -> int:
+    """Character budget for one request, from the config cap and the model window.
+
+    Returns 0 when no budget applies, which keeps trim_request a no-op. A backend
+    window is reduced by the tokens this reply may use, so the answer itself can
+    never push the request past the window.
+    """
+    budgets: list[int] = []
+    if max_context_chars > 0:
+        budgets.append(max_context_chars)
+    if context_tokens > 0:
+        try:
+            reserve = int(max_tokens) if max_tokens is not None else 256
+        except (TypeError, ValueError):
+            reserve = 256
+        window = max(context_tokens - max(reserve, 1), 256)
+        budgets.append(window * CHARS_PER_TOKEN)
+    return min(budgets) if budgets else 0
+
+
 def trim_request(body: Json, max_chars: int) -> tuple[Json, bool]:
     """Return a copy of a chat request with trimmed messages and a changed flag."""
     messages = body.get("messages")

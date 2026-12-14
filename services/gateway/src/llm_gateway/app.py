@@ -34,6 +34,7 @@ from llm_gateway.ollama import CompletionAdapter, chat_url, iter_payloads, to_na
 from llm_gateway.optimize import (
     ResponseCache,
     cache_key,
+    context_budget_chars,
     language_grammar,
     last_user_text,
     message_text,
@@ -194,16 +195,24 @@ class Gateway:
 
     async def chat_completions(self, body: Json) -> Response:
         started = time.perf_counter()
-        body, trimmed = trim_request(body, self.config.max_context_chars)
-        if trimmed:
-            self.metrics.context_trimmed.inc()
-        if self.config.auto_improve:
-            body = _auto_improve(body, self.config.improve_profile)
         model_id = body.get("model") or self.config.default_backend
         backend = self.config.backends.get(model_id) if isinstance(model_id, str) else None
         if backend is None or not isinstance(model_id, str):
             known = ", ".join(self.config.backends)
             return _error(404, f"model '{model_id}' not found; available: {known}", "not_found")
+        # The history budget belongs to the chosen backend: a 4096-token window
+        # cannot take the text an 8192-token one can, and going over it is a hard
+        # 400 from the engine (measured: one pasted file grew a chat to 10570
+        # tokens and every reply in it failed). Trim to fit before the request
+        # leaves the gateway.
+        budget = context_budget_chars(
+            self.config.max_context_chars, backend.context_tokens, body.get("max_tokens")
+        )
+        body, trimmed = trim_request(body, budget)
+        if trimmed:
+            self.metrics.context_trimmed.inc()
+        if self.config.auto_improve:
+            body = _auto_improve(body, self.config.improve_profile)
         # An omitted model must not collide with an explicitly different default.
         body = {**body, "model": model_id}
 
@@ -338,6 +347,17 @@ class Gateway:
                 content = await upstream.aread()
                 await upstream.aclose()
                 self.metrics.requests.labels(name, f"upstream_{upstream.status_code}").inc()
+                lowered = content.decode("utf-8", errors="replace").lower()
+                if "exceed" in lowered and "context" in lowered:
+                    # Keep the engine's status (400, like OpenAI) but give the failure a
+                    # stable type and a message a user can act on.
+                    return _error(
+                        upstream.status_code,
+                        "This chat is too long for the model context. Start a new chat "
+                        "or remove the large attachment, then try again.",
+                        "context_overflow",
+                        headers={"X-Backend": name},
+                    )
                 if backend.ollama_native:
                     try:
                         message = str(json.loads(content).get("error", content.decode(errors="replace")))
@@ -506,7 +526,9 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         warm: list[asyncio.Task[None]] = []
         if config.warmup:
-            names = list(config.backends) if config.warmup_all else []
+            names = (
+                list(config.backends) if config.warmup_all else list(config.warmup_backends)
+            )
             if config.default_backend:
                 names.insert(0, config.default_backend)
             warm = [asyncio.create_task(gateway.warmup(name)) for name in dict.fromkeys(names)]

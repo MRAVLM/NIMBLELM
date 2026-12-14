@@ -216,5 +216,7 @@ async def test_native_context_overflow_is_an_explicit_openai_error() -> None:
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://gateway") as client:
         response = await client.post("/v1/chat/completions", json={"messages": [], "stream": False})
     assert response.status_code == 400
-    assert response.json()["error"]["type"] == "invalid_request_error"
+    # A context overflow gets its own type, so a client can offer "start a new chat"
+    # instead of showing the engine's raw JSON.
+    assert response.json()["error"]["type"] == "context_overflow"
     assert "context" in response.json()["error"]["message"]
