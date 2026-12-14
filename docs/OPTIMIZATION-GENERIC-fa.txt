@@ -12,7 +12,7 @@
 
 ۱) نتیجهٔ نهایی هدف +۸۰٪ (اندازه‌گیری اصلی، اجرای کامل ۴۸ نمونه هر بازو)
 ---------------------------------------------------------------------------
-فرمان: python scripts/bench-models.py 8 ab
+فرمان: python scripts/bench.py ab
 ۸ دور درهم‌تنیده · شش کار · seed 42 · از مسیر gateway · همان مدل و همان سرور
 بازوی «قبل» = دستور سیستم بلند Markdown + سقف ۱۰۲۴ + جریمهٔ تکرار ۱٫۱
 بازوی «بعد» = دستور سیستم واقعی UI با بودجهٔ ۲۴ واژه + سقف ۳۲۰ (کد ۱۰۲۴)
@@ -39,7 +39,7 @@ tok/s = مجموع توکن خروجی ÷ مجموع زمان دیوار هما�
 | ۵ (انتشاری، ۲۴ واژه) | ۸۵۵ms | ۳۶۰ms | ۳۹۶ms | ۳۰ | 48/48 · 48/48 | ۲٫۳۸× |
 
 همین سنجش برای بقیهٔ مدل‌های نصب‌شده (بازوی قبل و بعد، درهم‌تنیده، از gateway):
-فرمان: python scripts/bench-multi-ab.py 8 local fast    (و ... 4 optimized)
+فرمان: python scripts/bench.py multi 8 local fast    (و ... 4 optimized)
 | backend | مدل | میانهٔ قبل | میانهٔ بعد | توکن بعد | tok/s بعد | کیفیت قبل/بعد | نسبت |
 |---------|-----|----------:|----------:|---------:|---------:|---------------|-----:|
 | optimized | Qwen2.5 3B روی llama-server | ۷۵۷ms | ۳۱۷ms | ۳۰ | ۹۵٫۸ | 24/24 · 24/24 | ۲٫۳۹× |
@@ -77,7 +77,7 @@ decode این دستگاه حدود ۹۸ تا ۱۰۰ توکن در ثانیه ا
 | ۳۰ واژه (دو جمله) | ۳۷۱ms | ۳۳ | ۲۴/۲۴ |
 
 ج) ۳۰ در برابر ۲۴ واژه، سنجش قطعی (۸ دور، ۴۸ نمونه هر بازو):
-فرمان: python scripts/bench-budget2.py 8 B30 B24
+فرمان: python scripts/bench.py budget 8 B30 B24
 | بودجه | میانه | میانگین | بیشینه | میانهٔ توکن | کیفیت |
 |-------|------:|--------:|-------:|------------:|-------|
 | ۳۰ واژه | ۳۶۸ms | ۳۹۱ms | ۶۷۵ms | ۳۳ | 48/48 |
@@ -88,7 +88,7 @@ decode این دستگاه حدود ۹۸ تا ۱۰۰ توکن در ثانیه ا
 کمتر اعمال شد. «۲۰ واژه» سود بیشتری نداشت (۳۵۴ms · ۳۰ توکن · ۲۴/۲۴).
 
 د) سقف خروجی به‌جای بودجهٔ واژه (۳ دور، ۱۸ نمونه هر بازو):
-فرمان: python scripts/bench-cap.py 3
+فرمان: python scripts/bench.py cap 3
 | سقف | میانه | میانگین | p90 | کیفیت | پاسخ بریده‌شده |
 |-----|------:|--------:|----:|-------|----------------|
 | ۳۲۰ | ۳۹۵ms | ۴۰۲ms | ۵۵۹ms | 18/18 | ۰ |
@@ -176,34 +176,34 @@ decode این دستگاه حدود ۹۸ تا ۱۰۰ توکن در ثانیه ا
     python -m llm_gateway -c configs/gateway-local.yaml --port 8000 --ui-dir ui/dist
 
 سنجش اصلی (۴۸ نمونه هر بازو):
-  python scripts/bench-models.py 8 ab
+  python scripts/bench.py ab
 
 سنجش بودجهٔ جواب (۲۴ نمونه هر بازو):
   python scripts/bench-budget.py 4
 
 سنجش قطعی ۳۰ در برابر ۲۴ واژه (۴۸ نمونه هر بازو)، با ۲۰ واژه هم:
-  python scripts/bench-budget2.py 8 B30 B24
-  python scripts/bench-budget2.py 4
+  python scripts/bench.py budget 8 B30 B24
+  python scripts/bench.py budget 4
 
 سنجش سقف خروجی ۳۲۰ / ۱۲۸ / ۹۶:
-  python scripts/bench-cap.py 3
+  python scripts/bench.py cap 3
 
 سنجش بازوی قبل و بعد روی هر مدل نصب‌شده:
-  python scripts/bench-multi-ab.py 8 local fast
-  python scripts/bench-multi-ab.py 4 optimized
+  python scripts/bench.py multi 8 local fast
+  python scripts/bench.py multi 4 optimized
 
 سنجش سه سطح متن دستور (۱۸ نمونه هر بازو):
-  python scripts/bench-prompt.py 3
+  python scripts/bench.py prompt 3
 
 سنجش سرور به سرور (یک سرور تنها = هر دو آرگومان یک پورت):
-  python scripts/bench-server-ab.py 8091 8091 3
-  python scripts/bench-server-ab.py 8091 8092 3   # 8092 = سرور با درفت
+  python scripts/bench.py server 8091 8091 3
+  python scripts/bench.py server 8091 8092 3   # 8092 = سرور با درفت
 
 سنجش دما:
-  python scripts/bench-temp.py
+  python scripts/bench.py temp
 
 سنجش همهٔ مدل‌های نصب‌شده (بدون بازوی قبل):
-  python scripts/bench-models.py 2 models
+  python scripts/bench.py models 2
 
 همهٔ این بنچ‌ها پیش از هر فاز، مدل‌های Ollama را با keep_alive=0 از VRAM بیرون
 می‌کنند تا با llama-server سر VRAM رقابت نکنند. اجرای درفت با هر دو مدل در
@@ -225,10 +225,14 @@ VRAM (۷٫۳GB از ۸GB) هم سنجیده شد و همان کندی را دا�
   llama-server هم جملهٔ نادرست می‌دهد. این محدودیت وزن است، نه gateway.
 
 
+نکته: اسکریپت‌های بنچ این دور در `scripts/bench.py` یکی شده‌اند؛ دستور هر بخش
+در همین فایل با نام جدید آمده است. ردیف‌های تاریخی که با اسکریپت‌های حذف‌شده
+سنجیده شده‌اند، عددشان مانده و دستورشان حذف شده است.
+
 ۷) فایل‌های تغییریافتهٔ این دور
 --------------------------------
 - ui/dist/index.html — بودجهٔ ۲۴ واژه، سبک پیش‌فرض بدون Markdown اجباری، بودجهٔ جدا برای هر سبک پاسخ.
 - scripts/serve-inference.ps1 — پیش‌فرض‌های `-c 4096 -ub 1024 --poll 100 --prio 2`.
 - configs/gateway-local.yaml — فقط مدل‌های نصب‌شده؛ `default_backend: optimized`؛ num_ctx 4096 برای مسیر llama.cpp.
-- scripts/bench-models.py، bench-multi-ab.py، bench-server-ab.py، bench-prompt.py، bench-budget.py، bench-budget2.py، bench-cap.py، bench-temp.py — بنچ‌های همین سند.
+- scripts/bench.py — همهٔ بنچ‌های این سند در یک فایل با دستور‌های ab/multi/models/budget/cap/prompt/temp/server. (هشت اسکریپت جدا حذف شدند.)
 - pyproject.toml — `testpaths` روی مجموعه‌های پیاده‌شده (پکیج evals فقط تست برای API پیاده‌نشده دارد).
