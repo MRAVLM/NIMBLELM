@@ -26,3 +26,6 @@
 - Run llm-bench against a real llama.cpp backend on RTX 4060.
 - Publish raw results with hardware metadata.
 - Regression gate in CI for quality.
+
+## Known gaps
+- `packages/evals/tests` targets an API that the package does not implement yet (the modules are stubs), so it cannot collect. It is out of the default `testpaths`; run it by hand with `pytest packages/evals` after the API exists.

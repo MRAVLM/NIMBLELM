@@ -1,0 +1,72 @@
+# Local gateway for this machine. It lists only the models that are installed.
+# Check them with: curl http://127.0.0.1:11434/api/tags
+# This file does not pull or convert weights.
+default_backend: local
+max_context_chars: 0  # Never silently remove the user's task/history to look faster.
+cache_ttl_s: 300
+cache_max_entries: 128
+warmup: false  # Opt in only when startup loading and resident VRAM are wanted.
+warmup_all: false
+auto_improve: false
+
+backends:
+  # Main text model. Same weights the +80% median result was measured with.
+  local:
+    label: Qwen2.5 3B · Ollama
+    engine: ollama
+    base_url: http://127.0.0.1:11434/v1
+    model: qwen2.5:3b
+    ollama_native: true
+    clean_output: false
+    language_lock: false
+    keep_alive: 5m  # Bound idle residency; not a permanent hardware setting.
+    options:
+      num_ctx: 8192
+      num_batch: 512
+      num_thread: 6
+    max_concurrency: 1
+    max_queue: 4
+    queue_timeout_s: 60
+    fallbacks: []  # Never silently swap to a weaker model.
+
+  # Small and fast. Lower quality; use it only when speed matters more.
+  fast:
+    label: Qwen2.5 1.5B · Ollama
+    engine: ollama
+    base_url: http://127.0.0.1:11434/v1
+    model: qwen2.5:1.5b-instruct
+    ollama_native: true
+    clean_output: false
+    language_lock: false
+    keep_alive: 5m
+    options:
+      num_ctx: 8192
+      num_batch: 512
+      num_thread: 6
+    max_concurrency: 1
+    max_queue: 4
+    queue_timeout_s: 60
+    fallbacks: []
+
+  # Optimized path: the same 3B weights on a direct llama-server (port 8091).
+  # Start it with scripts/serve-inference.ps1 -Model qwen2.5:3b -Port 8091.
+  # Gateway sends repeat_penalty to llama.cpp at top level, where it takes effect.
+  optimized:
+    label: Qwen2.5 3B · direct llama-server (optimized)
+    engine: llamacpp
+    base_url: http://127.0.0.1:8091/v1
+    model: qwen2.5-3b
+    clean_output: false
+    language_lock: false
+    max_concurrency: 1
+    max_queue: 4
+    queue_timeout_s: 60
+    options:
+      num_ctx: 8192
+      num_batch: 1024
+      num_thread: 6
+      temperature: 0.35
+      top_p: 0.85
+      top_k: 20
+      min_p: 0.05
+    fallbacks: []

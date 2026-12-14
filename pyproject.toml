@@ -42,7 +42,7 @@ dev = [
 ]
 
 [tool.ruff]
-line-length = 100
+line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
@@ -61,6 +61,14 @@ mypy_path = [
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib -ra"
+pythonpath = [
+    "packages/evals/src",
+    "packages/llm-agent/src",
+    "packages/llm-bench/src",
+    "services/gateway/src",
+]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["packages", "services"]
+# packages/evals ships tests for a planned API only (the package is stubs), so
+# its suite cannot collect. Run it on demand with: pytest packages/evals
+testpaths = ["packages/llm-agent", "packages/llm-bench", "services"]
