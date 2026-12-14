@@ -78,6 +78,19 @@ class GatewayMetrics:
             labels,
             registry=self.registry,
         )
+        self.cache = Counter(
+            "llm_gateway_cache_lookups",
+            "Deterministic response cache lookups.",
+            ["result"],
+            registry=self.registry,
+        )
+        self.cache.labels("hit")
+        self.cache.labels("miss")
+        self.context_trimmed = Counter(
+            "llm_gateway_context_trimmed_total",
+            "Requests whose message history was cut to fit the context budget.",
+            registry=self.registry,
+        )
 
     def init_backend(self, backend: str) -> None:
         """Create a backend's series up front, so its first error is visible to rate()."""

@@ -125,10 +125,6 @@ def detect_scripts(text: str) -> list[str]:
     return [name for _, name in found]
 
 
-def _clean_lang_rule(language: str) -> str:
-    return language
-
-
 def language_grammar(text: str) -> str | None:
     """Build a GBNF grammar that allows only the scripts in ``text``.
 
@@ -247,7 +243,7 @@ def _cacheable(body: Json) -> bool:
     # temperature > 0 makes the gateway cache return a stale answer on a repeat
     # (measured: the Fibonacci ask returned a 3-token cached greeting). Streaming
     # chat never reaches here because stream=True is rejected above.
-    if temperature > 0.0:
+    if temperature != 0.0:
         return False
     for message in body.get("messages") or []:
         content = message.get("content") if isinstance(message, dict) else None
@@ -295,7 +291,7 @@ class ResponseCache:
         return len(self._items)
 
     def put(self, key: str, payload: Json, backend: str) -> None:
-        if self.max_entries <= 0:
+        if self.max_entries <= 0 or self.ttl_s <= 0:
             return
         self._items[key] = (time.monotonic() + self.ttl_s, payload, backend)
         self._items.move_to_end(key)

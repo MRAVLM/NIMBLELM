@@ -30,6 +30,7 @@ from llm_gateway.normalize import (
     has_generated_text,
     normalize_payload,
 )
+from llm_gateway.ollama import CompletionAdapter, chat_url, iter_payloads, to_native
 from llm_gateway.optimize import (
     ResponseCache,
     cache_key,
@@ -145,13 +146,18 @@ class Gateway:
             "temperature": 0,
             "max_tokens": 1,
         }
-        if backend.options:
-            body["options"] = dict(backend.options)
+        body = apply_sampling(body, backend.options, backend.engine)
         if backend.keep_alive:
             body["keep_alive"] = backend.keep_alive
+        url = f"{backend.base_url}/chat/completions"
+        if backend.ollama_native:
+            # Preload without generating a reasoning trace for a one-token answer.
+            body["messages"] = []
+            body = to_native(body)
+            url = chat_url(backend.base_url)
         with suppress(httpx.HTTPError):
             await self.client.post(
-                f"{backend.base_url}/chat/completions",
+                url,
                 json=body,
                 headers=_auth_headers(backend),
                 timeout=httpx.Timeout(120.0, connect=backend.connect_timeout_s),
@@ -198,6 +204,8 @@ class Gateway:
         if backend is None or not isinstance(model_id, str):
             known = ", ".join(self.config.backends)
             return _error(404, f"model '{model_id}' not found; available: {known}", "not_found")
+        # An omitted model must not collide with an explicitly different default.
+        body = {**body, "model": model_id}
 
         # Reuse a deterministic answer before any backend does work. The key covers the
         # model, messages and sampling settings; streaming and creative calls bypass it.
@@ -236,7 +244,10 @@ class Gateway:
         any language, at no download or GPU cost. Skipped for tools, image
         content, and when the user wrote plain Latin (no lock needed).
         """
-        if engine.value != "llamacpp" or upstream.get("tools") or upstream.get("grammar"):
+        if (
+            not self.config.backends[backend].language_lock
+            or engine.value != "llamacpp" or upstream.get("tools") or upstream.get("grammar")
+        ):
             return upstream
         messages = body.get("messages") or []
         if any(
@@ -276,8 +287,8 @@ class Gateway:
             )
 
         streaming = bool(body.get("stream"))
-        options = body.get("stream_options")
-        client_options: Json = options if isinstance(options, dict) else {}
+        stream_options = body.get("stream_options")
+        client_options: Json = stream_options if isinstance(stream_options, dict) else {}
         streaming_started = False
         try:
             upstream_body = apply_sampling(
@@ -286,25 +297,26 @@ class Gateway:
             upstream_body = apply_reasoning_effort(upstream_body, backend.engine)
             upstream_body.pop("cache", None)
             upstream_body = self._apply_language_lock(body, upstream_body, name, backend.engine)
-            if backend.options:
-                upstream_body["options"] = {
-                    **backend.options,
-                    **(upstream_body.get("options") or {}),
-                }
             if backend.keep_alive:
                 upstream_body["keep_alive"] = backend.keep_alive
-            if backend.draft_model:
-                upstream_body["draft_model"] = backend.draft_model
-            if backend.draft_num_predict is not None:
-                options = upstream_body.setdefault("options", {})
-                options["draft_num_predict"] = backend.draft_num_predict
+            # Draft decoding is a launch-time setting: llama.cpp takes -md when the
+            # server starts, and native Ollama rejects a draft_model field outright.
+            # Forwarding it per request did nothing on one engine and answered 400
+            # on the other, so the gateway keeps it out of the request path.
             if streaming:
                 # Always ask for usage so token counters and TPOT work for every client;
                 # the relay strips it again for clients that didn't ask.
                 upstream_body["stream_options"] = {**client_options, "include_usage": True}
+            url = f"{backend.base_url}/chat/completions"
+            if backend.ollama_native:
+                try:
+                    upstream_body = to_native(upstream_body)
+                except (ValueError, KeyError, TypeError) as exc:
+                    return _error(400, str(exc), "invalid_request_error")
+                url = chat_url(backend.base_url)
             request = self.client.build_request(
                 "POST",
-                f"{backend.base_url}/chat/completions",
+                url,
                 json=upstream_body,
                 headers=_auth_headers(backend),
                 timeout=httpx.Timeout(600.0, connect=backend.connect_timeout_s),
@@ -326,6 +338,14 @@ class Gateway:
                 content = await upstream.aread()
                 await upstream.aclose()
                 self.metrics.requests.labels(name, f"upstream_{upstream.status_code}").inc()
+                if backend.ollama_native:
+                    try:
+                        message = str(json.loads(content).get("error", content.decode(errors="replace")))
+                    except (ValueError, AttributeError):
+                        message = content.decode(errors="replace")
+                    kind = "upstream_error" if upstream.status_code >= 500 else "invalid_request_error"
+                    response = _error(upstream.status_code, message, kind, headers={"X-Backend": name})
+                    return _Retryable(response) if upstream.status_code >= 500 else response
                 response = Response(
                     content,
                     status_code=upstream.status_code,
@@ -337,12 +357,21 @@ class Gateway:
             if not streaming:
                 try:
                     payload = json.loads(await upstream.aread())
+                    if backend.ollama_native:
+                        payload = CompletionAdapter(name).payload(payload, streaming=False)
+                except (ValueError, KeyError, TypeError) as exc:
+                    self.metrics.requests.labels(name, "upstream_error").inc()
+                    return _Retryable(_error(502, str(exc), "upstream_error", headers={"X-Backend": name}))
                 finally:
                     await upstream.aclose()
                 self._record_usage(name, payload.get("usage"))
                 self.metrics.requests.labels(name, "ok").inc()
-                normalized = normalize_payload(payload, name)
-                if key is not None:
+                normalized = normalize_payload(payload, name, clean_output=backend.clean_output)
+                # A fallback answer cannot stand in for a stronger requested model.
+                # Incomplete replies must not poison subsequent deterministic calls.
+                choices = payload.get("choices") or []
+                finished = bool(choices) and all(c.get("finish_reason") == "stop" for c in choices)
+                if key is not None and body.get("model") == name and finished:
                     self.cache.put(key, normalized, name)
                 return JSONResponse(
                     normalized,
@@ -360,6 +389,8 @@ class Gateway:
                     started,
                     slot,
                     forward_usage=bool(client_options.get("include_usage")),
+                    native=backend.ollama_native,
+                    clean_output=backend.clean_output,
                 ),
                 media_type="text/event-stream",
                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Backend": name},
@@ -390,6 +421,8 @@ class Gateway:
         slot: Slot,
         *,
         forward_usage: bool,
+        native: bool = False,
+        clean_output: bool = False,
     ) -> AsyncIterator[bytes]:
         """Re-emit upstream SSE chunks in the gateway's format while timing them.
 
@@ -402,15 +435,8 @@ class Gateway:
         outcome = "ok"
         self.metrics.in_flight.labels(model_id).inc()
         try:
-            async for line in upstream.aiter_lines():
-                if not line.startswith("data:"):
-                    continue
-                data = line.removeprefix("data:").strip()
-                if data == "[DONE]":
-                    break
-                if not data:
-                    continue
-                chunk = normalize_payload(json.loads(data), model_id)
+            async for payload in iter_payloads(upstream, native=native, model=model_id):
+                chunk = normalize_payload(payload, model_id, clean_output=clean_output)
                 if has_generated_text(chunk):
                     last_at = time.perf_counter()
                     first_at = first_at or last_at
@@ -421,7 +447,7 @@ class Gateway:
                         continue  # the usage-only chunk this client didn't ask for
                 yield _sse(chunk)
             yield b"data: [DONE]\n\n"
-        except (httpx.HTTPError, json.JSONDecodeError) as exc:
+        except (httpx.HTTPError, ValueError) as exc:
             outcome = "upstream_error"
             yield _sse({"error": {"message": f"upstream stream failed: {exc}", "type": outcome}})
         except (asyncio.CancelledError, GeneratorExit):
@@ -605,7 +631,9 @@ def create_app(
                 data = target.read_bytes()
                 filename = target.name
         try:
-            result = transcribe_bytes(data, filename, language, model_size)
+            # Local whisper runs for seconds and may shell out for up to 300s;
+            # keep the event loop free while it works.
+            result = await asyncio.to_thread(transcribe_bytes, data, filename, language, model_size)
         except ValueError as exc:
             return _error(400, str(exc), "invalid_request_error")
         except TranscribeUnavailable as exc:

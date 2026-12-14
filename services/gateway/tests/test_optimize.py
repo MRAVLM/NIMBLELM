@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 from llm_bench.testing import FakeServer
@@ -199,17 +201,25 @@ async def test_keep_alive_options_and_cache_flag_are_forwarded_safely() -> None:
     assert response.status_code == 200
     sent = server.requests[0]
     assert sent["keep_alive"] == "30m"
-    # Engine options are forwarded; safe sampling defaults are added alongside
-    # (temperature/top_p/top_k/min_p) so a 3B model cannot run hot on plain chat.
+    # Do not impose one small model's sampling defaults on every model.
     assert sent["options"]["num_ctx"] == 4096
     assert sent["options"]["num_batch"] == 256
-    assert sent["options"]["temperature"] == 0.35
+    assert "temperature" not in sent["options"]
+    assert "temperature" not in sent
     assert "cache" not in sent
 
 
 async def test_non_streaming_reply_is_cached() -> None:
     server = FakeServer(tokens=3)
-    app = create_app(make_config(), transport=server.transport())
+    def complete(request: httpx.Request) -> httpx.Response:
+        response = server.handler(request)
+        if request.url.path.endswith("/chat/completions") and not json.loads(request.content).get("stream"):
+            payload = response.json()
+            payload["choices"][0]["finish_reason"] = "stop"
+            return httpx.Response(200, json=payload)
+        return response
+
+    app = create_app(make_config(), transport=httpx.MockTransport(complete))
     body = {
         "model": "cpp",
         "messages": [{"role": "user", "content": "hello"}],
