@@ -2101,13 +2101,11 @@ async function performSend(promptContent, editIdx, webResults = [], trace = []) 
   const effort = document.getElementById('effortSelect').value;
   const systemParts = [];
   const lastUser = [...messages].reverse().find(m => m.role === 'user');
-  // Measured 2026-12-14 (scripts/bench-budget.py, 24 interleaved runs/arm):
-  // the 30-word budget medians 371ms vs 483ms for the 45-word one, quality
-  // 24/24 both. Decode is fixed at ~100 tok/s here, so the answer length sets
-  // the latency; the default style no longer forces Markdown either.
+  // Answer length sets the latency here; the budget and its measurements live
+  // in budgetInstruction() below.
   systemParts.push('You are NimbleLM. ' + languageInstruction(lastUser ? messageText(lastUser) : ''));
   systemParts.push('Be accurate; if unsure say so; never invent facts, names, numbers or links. Keep code, URLs and names exact. ' + styleInstruction());
-  systemParts.push('Use at most two short sentences or 30 words. No preamble, no closing line, no heading. For code, output only the code fence with a language tag.');
+  systemParts.push(budgetInstruction());
   if (isRtl(lastUser ? messageText(lastUser) : '')) systemParts.push('Persian style: write natural, correct, simple Persian in short sentences with common words. Correct punctuation. If a word is not certain, write the English word instead of inventing one. Never mix characters from other scripts (no Chinese, Cyrillic, or stray Arabic) inside a Persian sentence. Keep code, identifiers, names and English technical terms exactly as written. Start with the answer, not with a greeting.');
   const custom = (localStorage.getItem('nimblelm_custom_instructions') || '').trim();
   if (custom) systemParts.push('User custom instructions (follow them unless they conflict with accuracy):\n' + custom);
@@ -2641,6 +2639,17 @@ function languageInstruction(userText) {
   if (mode === 'tr') return 'Reply in Turkish only. Use natural Turkish.';
   if (isRtl(userText)) return 'The user wrote in a right-to-left language (Persian or Arabic). Reply in the same language only. For Persian, use natural Persian. Do not switch to English.';
   return 'Reply in the same language as the user\'s last message. Do not switch languages.';
+}
+function budgetInstruction() {
+  // Measured 2026-12-14 (scripts/bench-budget.py, 24 interleaved runs/arm):
+  // the 30-word budget medians 371ms vs 483ms for the 45-word one, quality
+  // 24/24 both. Decode is fixed at ~100 tok/s here, so the answer length sets
+  // the latency. Detailed mode keeps the bigger budget on purpose.
+  const style = replyStyleSetting();
+  if (style === 'detailed') return 'Give a complete answer with the main details and trade-offs. No preamble.';
+  if (style === 'concise') return 'Use at most three short sentences.';
+  if (style === 'code') return 'Output only the code fence with a language tag, then at most two short sentences.';
+  return 'Use at most two short sentences or 30 words. No preamble, no closing line, no heading. For code, output only the code fence with a language tag.';
 }
 function styleInstruction() {
   const style = replyStyleSetting();
