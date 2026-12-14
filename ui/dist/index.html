@@ -2120,7 +2120,7 @@ async function performSend(promptContent, editIdx, webResults = [], trace = []) 
   const modelMessages = messages.slice(0, -1);
   const __lastUserText = lastUser ? messageText(lastUser) : '';
   const __isCodeAsk = /(code|function|script|program|class|bug|debug|python|javascript|typescript|java|c\+\+|rust|golang|sql|regex|algorithm|fibonacci|api|endpoint)/i.test(__lastUserText) || /```/.test(__lastUserText);
-  const body = { model: model, messages: [systemMsg, ...modelMessages], stream: true, temperature: 0.4, top_p: 0.85, top_k: 20, max_tokens: __isCodeAsk ? 1024 : 320 };
+  const body = { model: model, messages: [systemMsg, ...modelMessages], stream: true, temperature: 0.4, top_p: 0.85, top_k: 20, max_tokens: __isCodeAsk ? 1024 : 128 };
   if (effort !== 'off' && supportsThinking(model)) body.reasoning_effort = effort;
   const draftModel = localStorage.getItem('nimblelm_draft_model');
   const specMode = localStorage.getItem('nimblelm_speculative_mode') || 'auto';

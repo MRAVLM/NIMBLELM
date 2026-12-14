@@ -217,6 +217,10 @@ def cmd_budget(args: argparse.Namespace) -> None:
         "B30": BUDGET.replace("24 words", "30 words"),
         "B24": BUDGET,
         "B20": BUDGET.replace("24 words", "20 words"),
+        "B16": BUDGET.replace("Use at most two short sentences or 24 words.",
+                              "Use one short sentence or at most 16 words."),
+        "B12": BUDGET.replace("Use at most two short sentences or 24 words.",
+                              "Use at most 12 words."),
     }
     arms = {name: (lambda text, budget=variants[name]: ui_prompt(text, budget), 320, 1.0)
             for name in args.arms if name in variants}
@@ -297,9 +301,10 @@ def main() -> None:
     p.add_argument("backends", nargs="*", default=["optimized", "local", "fast"])
     p.set_defaults(func=cmd_models)
 
-    p = sub.add_parser("budget", help="answer budget 30 / 24 / 20 words")
+    p = sub.add_parser("budget", help="answer budget 30 / 24 / 20 / 16 / 12 words")
     p.add_argument("rounds", nargs="?", type=int, default=4)
     p.add_argument("arms", nargs="*", default=["B30", "B24", "B20"])
+    # Tighter budgets stop at the same place: the model floors near 30 tokens.
     p.set_defaults(func=cmd_budget)
 
     p = sub.add_parser("cap", help="output caps 320 / 128 / 96")
