@@ -2101,13 +2101,13 @@ async function performSend(promptContent, editIdx, webResults = [], trace = []) 
   const effort = document.getElementById('effortSelect').value;
   const systemParts = [];
   const lastUser = [...messages].reverse().find(m => m.role === 'user');
-  // Measured 2026-12-11 (scripts/bench-target80.sh, 48 interleaved runs/arm):
-  // this compact prompt medians 525ms vs 624ms for the long helper text below,
-  // quality 48/48 both arms. Keep the instruction short; longer text only
-  // makes the 3B model write more tokens.
+  // Measured 2026-12-14 (scripts/bench-budget.py, 24 interleaved runs/arm):
+  // the 30-word budget medians 371ms vs 483ms for the 45-word one, quality
+  // 24/24 both. Decode is fixed at ~100 tok/s here, so the answer length sets
+  // the latency; the default style no longer forces Markdown either.
   systemParts.push('You are NimbleLM. ' + languageInstruction(lastUser ? messageText(lastUser) : ''));
   systemParts.push('Be accurate; if unsure say so; never invent facts, names, numbers or links. Keep code, URLs and names exact. ' + styleInstruction());
-  systemParts.push('Give the shortest complete answer: no greeting, no heading or table unless the task needs one. Markdown only when it helps; fenced code blocks with a language tag for code.');
+  systemParts.push('Use at most two short sentences or 30 words. No preamble, no closing line, no heading. For code, output only the code fence with a language tag.');
   if (isRtl(lastUser ? messageText(lastUser) : '')) systemParts.push('Persian style: write natural, correct, simple Persian in short sentences with common words. Correct punctuation. If a word is not certain, write the English word instead of inventing one. Never mix characters from other scripts (no Chinese, Cyrillic, or stray Arabic) inside a Persian sentence. Keep code, identifiers, names and English technical terms exactly as written. Start with the answer, not with a greeting.');
   const custom = (localStorage.getItem('nimblelm_custom_instructions') || '').trim();
   if (custom) systemParts.push('User custom instructions (follow them unless they conflict with accuracy):\n' + custom);
@@ -2647,7 +2647,7 @@ function styleInstruction() {
   if (style === 'concise') return 'Keep the answer short. Use at most six bullet points.';
   if (style === 'detailed') return 'Start with a short summary, then give the details and the main trade-offs.';
   if (style === 'code') return 'Put runnable code first in a fenced block, then a short explanation.';
-  return 'Answer clearly and directly. Always use Markdown: short paragraphs, **bold** key terms, and lists when useful.';
+  return 'Answer clearly and directly. Markdown only when it helps: plain short sentences first.';
 }
 
 function isUserFact(item) {

@@ -1,7 +1,9 @@
 # Local gateway for this machine. It lists only the models that are installed.
 # Check them with: curl http://127.0.0.1:11434/api/tags
 # This file does not pull or convert weights.
-default_backend: local
+# The measured fastest path with equal quality: the same 3B weights on the direct
+# llama-server (start scripts/serve-inference.ps1 -Model qwen2.5:3b -Port 8091).
+default_backend: optimized
 max_context_chars: 0  # Never silently remove the user's task/history to look faster.
 cache_ttl_s: 300
 cache_max_entries: 128
@@ -62,7 +64,8 @@ backends:
     max_queue: 4
     queue_timeout_s: 60
     options:
-      num_ctx: 8192
+      # llama.cpp ignores the options bag; this mirrors the server's -c 4096.
+      num_ctx: 4096
       num_batch: 1024
       num_thread: 6
       temperature: 0.35

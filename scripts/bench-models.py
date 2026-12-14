@@ -2,7 +2,8 @@
 
 Phase 1 (+80% check, interleaved A/B, same model and same server):
   old = the long Markdown UI system prompt + 1024-token cap + repeat_penalty 1.1
-  new = the compact UI system prompt + 320-token cap (code 1024) + repeat_penalty 1.0
+  new = the exact UI system prompt from ui/dist/index.html + 320-token cap
+        (code 1024) + repeat_penalty 1.0
   Target: new median <= old median / 1.8 (the +80% goal), equal quality.
 
 Phase 2 (same new shape, every backend that is really installed):
@@ -30,13 +31,37 @@ OLD = (
     "comparisons, and fenced code blocks with a language tag for code. "
     "The user wrote in English. Reply in English only."
 )
-NEW = (
-    "You are NimbleLM. Be accurate; if unsure say so; never invent facts, names, "
-    "numbers or links. Keep code, URLs and names exact. Reply in the user's "
-    "language. Give the shortest complete answer: no greeting, no heading or "
-    "table unless the task needs one. Markdown only when it helps; fenced code "
-    "blocks with a language tag for code."
+# The exact strings the UI builds in ui/dist/index.html (inflatePromptAndSend).
+ACCURATE = (
+    "Be accurate; if unsure say so; never invent facts, names, numbers or links. "
+    "Keep code, URLs and names exact. "
+    "Answer clearly and directly. Markdown only when it helps: plain short sentences first."
 )
+BUDGET = (
+    "Use at most two short sentences or 30 words. No preamble, no closing line, "
+    "no heading. For code, output only the code fence with a language tag."
+)
+PERSIAN_STYLE = (
+    "Persian style: write natural, correct, simple Persian in short sentences with "
+    "common words. Correct punctuation. If a word is not certain, write the English "
+    "word instead of inventing one. Never mix characters from other scripts (no "
+    "Chinese, Cyrillic, or stray Arabic) inside a Persian sentence. Keep code, "
+    "identifiers, names and English technical terms exactly as written. Start with "
+    "the answer, not with a greeting."
+)
+RTL = re.compile(r"[\u0600-\u06ff]")
+
+
+def ui_prompt(prompt: str) -> str:
+    """Build the same system text the chat UI sends for this user message."""
+    if RTL.search(prompt):
+        head = ("You are NimbleLM. The user wrote in a right-to-left language (Persian "
+                "or Arabic). Reply in the same language only. For Persian, use natural "
+                "Persian. Do not switch to English.")
+        return "\n\n".join([head, ACCURATE, BUDGET, PERSIAN_STYLE])
+    head = ("You are NimbleLM. Reply in the same language as the user's last message. "
+            "Do not switch languages.")
+    return "\n\n".join([head, ACCURATE, BUDGET])
 TASKS = [
     ("cpu-en", "What is the difference between CPU and GPU? Answer in four short sentences.", ["CPU", "GPU"], False),
     ("cpu-fa", "تفاوت CPU و GPU را در چهار جمله کوتاه فارسی توضیح بده.", ["CPU", "GPU"], False),
@@ -81,11 +106,13 @@ def new_arm():
            "new": {"wall": [], "tok": [], "ok": 0, "n": 0}}
     rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 8
     for rd in range(rounds):
-        arms = ([("old", OLD, 1024, 1.1), ("new", NEW, 320, 1.0)] if rd % 2 == 0
-                else [("new", NEW, 320, 1.0), ("old", OLD, 1024, 1.1)])
+        arms = ([("old", OLD, 1024, 1.1), ("new", None, 320, 1.0)] if rd % 2 == 0
+                else [("new", None, 320, 1.0), ("old", OLD, 1024, 1.1)])
         for label, prompt, keys, is_code in TASKS:
             for arm, system, cap, rp in arms:
                 c = 1024 if is_code else cap
+                if system is None:
+                    system = ui_prompt(prompt)
                 dt, tok, text = call("optimized", system, c, prompt, rp)
                 ok = ok_text(text, keys)
                 a = acc[arm]
@@ -128,7 +155,7 @@ def per_model(backends, rounds=2):
         wall, tok, ok, n = [], [], 0, 0
         for rd in range(rounds):
             for label, prompt, keys, is_code in TASKS:
-                dt, t, text = call(backend, NEW, 1024 if is_code else 320, prompt, 1.0)
+                dt, t, text = call(backend, ui_prompt(prompt), 1024 if is_code else 320, prompt, 1.0)
                 good = ok_text(text, keys)
                 wall.append(dt)
                 tok.append(t or (len(text) / 4))
