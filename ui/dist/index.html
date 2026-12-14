@@ -1798,8 +1798,8 @@ async function loadModels() {
   }
 }
 /* Optimized mode uses the tuned llama-server backend, when it is up. */
-const OPT_BACKEND = 'tuned';
-const NORMAL_BACKEND = 'persian';
+const OPT_BACKEND = 'optimized';
+const NORMAL_BACKEND = 'local';
 function optimizedAvailable() {
   const sel = document.getElementById('modelSelect');
   const opt = sel ? Array.from(sel.options).find(o => o.value === OPT_BACKEND) : null;
@@ -1863,6 +1863,33 @@ function supportsThinking(model) {
   const name = (model || '').toLowerCase();
   return name.includes('r1') || name.includes('thinking') || name.includes('reason') || name.includes('deepseek');
 }
+/* Fast first: a short question that needs no code and is not Persian goes to the
+   1.5B model, because it answers in about half the time. Code, Persian and long
+   asks stay on the selected model. Turn it off with localStorage
+   nimblelm_fast_first = '0'. */
+function routeModel(selected, text, hasWebResults) {
+  if (localStorage.getItem('nimblelm_fast_first') === '0') return selected;
+  if (selected !== OPT_BACKEND || chatMode === 'agent' || hasWebResults) return selected;
+  const sel = document.getElementById('modelSelect');
+  const fast = sel ? Array.from(sel.options).find(o => o.value === 'fast') : null;
+  if (!fast || fast.disabled) return selected;
+  const ask = (text || '').trim();
+  if (!ask || ask.length > 160) return selected;
+  // The 1.5B backend has an 8192-token window; a long chat can overflow it.
+  const historyChars = messages.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 0), 0);
+  if (historyChars > 2000) return selected;
+  if (isRtl(ask)) return selected;
+  if (/\b(code|function|script|program|class|bug|debug|python|javascript|typescript|java|rust|golang|sql|regex|algorithm|fibonacci|api|endpoint)\b/i.test(ask) || /```/.test(ask)) return selected;
+  return 'fast';
+}
+function showRoutedModel(model) {
+  const sel = document.getElementById('modelSelect');
+  const opt = sel ? Array.from(sel.options).find(o => o.value === model) : null;
+  const hint = document.getElementById('composerHint');
+  if (!hint || !opt) return;
+  hint.textContent = 'Local model · ' + (opt.textContent || model) + ' · picked for this question · chat stays in this browser' + (webMode ? ' · web on' : '');
+}
+
 function isVisionModel(model) {
   const name = (model || '').toLowerCase();
   return name.includes('vl') || name.includes('vision') || name.includes('llava') || name.includes('moondream');
@@ -2067,7 +2094,7 @@ function settleActivityCard(row, steps) {
 
 async function performSend(promptContent, editIdx, webResults = [], trace = []) {
   if (isStreaming) return;
-  const model = document.getElementById('modelSelect').value;
+  const selectedModel = document.getElementById('modelSelect').value;
   if (editIdx !== null && promptContent !== null) {
     messages = messages.slice(0, editIdx + 1);
     messages[editIdx].content = promptContent;
@@ -2076,7 +2103,7 @@ async function performSend(promptContent, editIdx, webResults = [], trace = []) 
   }
   if (Array.isArray(promptContent)) {
     const hasImage = promptContent.some(p => p.type === 'image_url');
-    if (hasImage && !isVisionModel(model)) {
+    if (hasImage && !isVisionModel(selectedModel)) {
       messages.push({ role: 'assistant', content: 'This model does not support images. Select a vision model (for example qwen2.5vl) in Chat settings.' });
       render();
       saveCurrentChat();
@@ -2119,6 +2146,9 @@ async function performSend(promptContent, editIdx, webResults = [], trace = []) 
      the server, and the text in the bubble stays exactly what the user typed. */
   const modelMessages = messages.slice(0, -1);
   const __lastUserText = lastUser ? messageText(lastUser) : '';
+  const model = routeModel(selectedModel, __lastUserText,
+    Array.isArray(webResults) && webResults.length > 0);
+  if (model !== selectedModel) showRoutedModel(model);
   const __isCodeAsk = /(code|function|script|program|class|bug|debug|python|javascript|typescript|java|c\+\+|rust|golang|sql|regex|algorithm|fibonacci|api|endpoint)/i.test(__lastUserText) || /```/.test(__lastUserText);
   const body = { model: model, messages: [systemMsg, ...modelMessages], stream: true, temperature: 0.4, top_p: 0.85, top_k: 20, max_tokens: __isCodeAsk ? 1024 : 128 };
   if (effort !== 'off' && supportsThinking(model)) body.reasoning_effort = effort;

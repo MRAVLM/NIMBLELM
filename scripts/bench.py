@@ -23,6 +23,7 @@ Examples
 Notes
   - The old arm is the UI before these rounds: long Markdown prompt, cap 1024,
     repeat_penalty 1.1.
+  - The new arm uses CHAT_CAP (128), the same chat cap the UI ships.
   - Ollama models are unloaded (keep_alive 0) before a block, so they never take
     VRAM from the llama-server mid-run.
 """
@@ -36,6 +37,8 @@ import time
 import urllib.request
 
 GATEWAY = "http://127.0.0.1:8000/v1/chat/completions"
+# Must match the shipped chat cap in ui/dist/index.html. Code asks still get 1024.
+CHAT_CAP = 128
 FOREIGN = re.compile(r"[一-鿿぀-ヿ가-힯Ѐ-ӿ]")
 RTL = re.compile(r"[\u0600-\u06ff]")
 
@@ -181,7 +184,7 @@ def run_arms(arms: dict[str, tuple[object, int, float]], rounds: int, model: str
 
 
 def old_new_arms() -> dict[str, tuple[object, int, float]]:
-    return {"old": (OLD, 1024, 1.1), "new": (ui_prompt, 320, 1.0)}
+    return {"old": (OLD, 1024, 1.1), "new": (ui_prompt, CHAT_CAP, 1.0)}
 
 
 def cmd_ab(args: argparse.Namespace) -> None:
@@ -197,7 +200,7 @@ def cmd_multi(args: argparse.Namespace) -> None:
     for backend in args.backends:
         unload_ollama()
         print(f"\n=== {backend} ===")
-        arms = run_arms({"old": (OLD, 1024, 1.1), "new": (ui_prompt, 320, 1.0)},
+        arms = run_arms({"old": (OLD, 1024, 1.1), "new": (ui_prompt, CHAT_CAP, 1.0)},
                         args.rounds, model=backend)
         old = statistics.median(arms["old"].wall)
         new = statistics.median(arms["new"].wall)
@@ -209,7 +212,7 @@ def cmd_models(args: argparse.Namespace) -> None:
     for backend in args.backends:
         unload_ollama()
         print(f"\n=== {backend} ===")
-        run_arms({"new": (ui_prompt, 320, 1.0)}, args.rounds, model=backend)
+        run_arms({"new": (ui_prompt, CHAT_CAP, 1.0)}, args.rounds, model=backend)
 
 
 def cmd_budget(args: argparse.Namespace) -> None:
@@ -222,7 +225,7 @@ def cmd_budget(args: argparse.Namespace) -> None:
         "B12": BUDGET.replace("Use at most two short sentences or 24 words.",
                               "Use at most 12 words."),
     }
-    arms = {name: (lambda text, budget=variants[name]: ui_prompt(text, budget), 320, 1.0)
+    arms = {name: (lambda text, budget=variants[name]: ui_prompt(text, budget), CHAT_CAP, 1.0)
             for name in args.arms if name in variants}
     unload_ollama()
     run_arms(arms, args.rounds)
@@ -246,12 +249,12 @@ def cmd_prompt(args: argparse.Namespace) -> None:
         "At most 40 words. No preamble. Code asks: only the code block, no text."
     )
     unload_ollama()
-    run_arms({"single": (single, 320, 1.0), "tight": (tight, 320, 1.0)}, args.rounds)
+    run_arms({"single": (single, CHAT_CAP, 1.0), "tight": (tight, CHAT_CAP, 1.0)}, args.rounds)
 
 
 def cmd_temp(args: argparse.Namespace) -> None:
     unload_ollama()
-    warm = {f"t{temp}": (ui_prompt, 320, 1.0) for temp in (0.35, 0.2)}
+    warm = {f"t{temp}": (ui_prompt, CHAT_CAP, 1.0) for temp in (0.35, 0.2)}
     acc = {name: Arm() for name in warm}
     for rd in range(args.rounds):
         sequence = list(warm) if rd % 2 == 0 else list(reversed(list(warm)))
@@ -259,7 +262,7 @@ def cmd_temp(args: argparse.Namespace) -> None:
             for name in sequence:
                 temp = float(name[1:])
                 wall, tok, text, finish = call(GATEWAY, "optimized", ui_prompt(prompt),
-                                               1024 if is_code else 320, prompt, 1.0, temp)
+                                               1024 if is_code else CHAT_CAP, prompt, 1.0, temp)
                 acc[name].add(wall, tok, good(text, keys), finish)
                 print(f"r{rd} {label:8s} {name:10s} {wall:7.0f}ms tok={tok:3d}", flush=True)
     print()
@@ -275,7 +278,7 @@ def cmd_server(args: argparse.Namespace) -> None:
             for port in sequence:
                 target = f"http://127.0.0.1:{port}/v1/chat/completions"
                 wall, tok, text, finish = call(target, "qwen2.5-3b", ui_prompt(prompt),
-                                               1024 if is_code else 320, prompt, 1.0)
+                                               1024 if is_code else CHAT_CAP, prompt, 1.0)
                 acc[port].add(wall, tok, good(text, keys), finish)
                 print(f"r{rd} {label:8s} :{port} {wall:7.0f}ms tok={tok:3d}", flush=True)
     print()
