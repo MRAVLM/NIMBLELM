@@ -38,7 +38,7 @@ ACCURATE = (
     "Answer clearly and directly. Markdown only when it helps: plain short sentences first."
 )
 BUDGET = (
-    "Use at most two short sentences or 30 words. No preamble, no closing line, "
+    "Use at most two short sentences or 24 words. No preamble, no closing line, "
     "no heading. For code, output only the code fence with a language tag."
 )
 PERSIAN_STYLE = (

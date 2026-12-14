@@ -2649,7 +2649,7 @@ function budgetInstruction() {
   if (style === 'detailed') return 'Give a complete answer with the main details and trade-offs. No preamble.';
   if (style === 'concise') return 'Use at most three short sentences.';
   if (style === 'code') return 'Output only the code fence with a language tag, then at most two short sentences.';
-  return 'Use at most two short sentences or 30 words. No preamble, no closing line, no heading. For code, output only the code fence with a language tag.';
+  return 'Use at most two short sentences or 24 words. No preamble, no closing line, no heading. For code, output only the code fence with a language tag.';
 }
 function styleInstruction() {
   const style = replyStyleSetting();
