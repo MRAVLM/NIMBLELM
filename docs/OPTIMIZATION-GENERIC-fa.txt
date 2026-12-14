@@ -38,6 +38,18 @@ tok/s = مجموع توکن خروجی ÷ مجموع زمان دیوار هما�
 | ۴ | ۸۴۱ms | ۳۴۸ms | ۴۱۸ms | ۳۰ | 48/48 · 48/48 | ۲٫۴۱× |
 | ۵ (انتشاری، ۲۴ واژه) | ۸۵۵ms | ۳۶۰ms | ۳۹۶ms | ۳۰ | 48/48 · 48/48 | ۲٫۳۸× |
 
+همین سنجش برای بقیهٔ مدل‌های نصب‌شده (بازوی قبل و بعد، درهم‌تنیده، از gateway):
+فرمان: python scripts/bench-multi-ab.py 8 local fast    (و ... 4 optimized)
+| backend | مدل | میانهٔ قبل | میانهٔ بعد | توکن بعد | tok/s بعد | کیفیت قبل/بعد | نسبت |
+|---------|-----|----------:|----------:|---------:|---------:|---------------|-----:|
+| optimized | Qwen2.5 3B روی llama-server | ۷۵۷ms | ۳۱۷ms | ۳۰ | ۹۵٫۸ | 24/24 · 24/24 | ۲٫۳۹× |
+| local | Qwen2.5 3B روی Ollama | ۷۴۹ms | ۳۲۵ms | ۳۰ | ۹۲٫۹ | 48/48 · 48/48 | ۲٫۳۰× |
+| fast | Qwen2.5 1.5B روی Ollama | ۴۸۲ms | ۲۲۷ms | ۳۵ | ۱۵۲٫۴ | 48/48 · 48/48 | ۲٫۱۲× |
+
+هر سه مدل از مرز ۱٫۹ برابر (۹۰٪ بهبود) رد شدند و کیفیت در هر دو بازوی هر
+مدل کامل بود. مدل ۱٫۵B کمترین حاشیه را دارد (۲٫۱۲×) چون baseline خودش
+از قبل کوتاه‌تر بود؛ میانهٔ ۳۵ توکنی آن هم با همان بودجهٔ ۲۴ واژه می‌آید.
+
 نکتهٔ صداقت دربارهٔ سندهای قبلی: نسخه‌های پیشین همین فایل، هدف را یک بار
 «نرسیده» (۱٫۴۸×) و یک بار «رسیده با ۳۸۳ms» نوشته بودند. عدد ۳۸۳ms در دور
 قبل با سنجش کوتاه‌تر به‌دست آمده بود و با اجرای هشت‌دوره‌ای امروز تکرارپذیر
@@ -176,6 +188,10 @@ decode این دستگاه حدود ۹۸ تا ۱۰۰ توکن در ثانیه ا
 سنجش سقف خروجی ۳۲۰ / ۱۲۸ / ۹۶:
   python scripts/bench-cap.py 3
 
+سنجش بازوی قبل و بعد روی هر مدل نصب‌شده:
+  python scripts/bench-multi-ab.py 8 local fast
+  python scripts/bench-multi-ab.py 4 optimized
+
 سنجش سه سطح متن دستور (۱۸ نمونه هر بازو):
   python scripts/bench-prompt.py 3
 
@@ -214,5 +230,5 @@ VRAM (۷٫۳GB از ۸GB) هم سنجیده شد و همان کندی را دا�
 - ui/dist/index.html — بودجهٔ ۲۴ واژه، سبک پیش‌فرض بدون Markdown اجباری، بودجهٔ جدا برای هر سبک پاسخ.
 - scripts/serve-inference.ps1 — پیش‌فرض‌های `-c 4096 -ub 1024 --poll 100 --prio 2`.
 - configs/gateway-local.yaml — فقط مدل‌های نصب‌شده؛ `default_backend: optimized`؛ num_ctx 4096 برای مسیر llama.cpp.
-- scripts/bench-models.py، bench-server-ab.py، bench-prompt.py، bench-budget.py، bench-budget2.py، bench-cap.py، bench-temp.py — بنچ‌های همین سند.
+- scripts/bench-models.py، bench-multi-ab.py، bench-server-ab.py، bench-prompt.py، bench-budget.py، bench-budget2.py، bench-cap.py، bench-temp.py — بنچ‌های همین سند.
 - pyproject.toml — `testpaths` روی مجموعه‌های پیاده‌شده (پکیج evals فقط تست برای API پیاده‌نشده دارد).
