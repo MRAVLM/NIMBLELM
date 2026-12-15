@@ -589,7 +589,7 @@ body.light .mem-row input { background: rgba(255,255,255,0.7); }
         <button class="mode-btn active" id="modeChat" aria-pressed="true" onclick="setChatMode('chat')">Chat</button>
         <button class="mode-btn" id="modeAgent" aria-pressed="false" onclick="setChatMode('agent')">Agent</button>
       </div>
-      <button class="mode-btn" id="optBtn" aria-pressed="false" title="Optimized mode: tuned llama-server with flash attention and two slots" onclick="toggleOptimizedMode()">Optimized</button>
+      <button class="mode-btn" id="optBtn" aria-pressed="false" title="Auto mode: tuned llama-server; short simple questions go to the faster 1.5B model" onclick="toggleOptimizedMode()">Auto</button>
       <div class="header-actions">
         <button class="icon-btn" id="themeBtn" title="Switch to light mode" aria-label="Switch to light mode" aria-pressed="false" onclick="toggleTheme()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sun"/></svg></button>
         <button class="icon-btn" title="Settings" aria-label="Settings" onclick="openSettings()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-settings"/></svg></button>
@@ -1732,6 +1732,12 @@ function render() {
     }
     main.appendChild(head);
     main.appendChild(bubble);
+    if (m.note) {
+      const note = document.createElement('div');
+      note.className = 'help';
+      note.textContent = m.note;
+      main.appendChild(note);
+    }
     if (Array.isArray(m.trace) && m.trace.length) {
       // A saved message is never mid-run: settle any stuck running step and
       // render the card closed, so the count reads done/total, not 2/3 forever.
@@ -1827,13 +1833,13 @@ function toggleOptimizedMode() {
   if (!on) {
     if (!optimizedAvailable()) {
       localStorage.setItem('nimblelm_opt_mode', '0');
-      showToast('Optimized mode is off: the tuned server is not running. Start scripts/serve-llamacpp-opt.ps1 first.');
+      showToast('Auto mode is off: the tuned server is not running. Start scripts/serve-llamacpp-opt.ps1 first.');
       updateOptimizedButton();
       return;
     }
     sel.value = OPT_BACKEND;
     localStorage.setItem('nimblelm_opt_mode', '1');
-    showToast('Optimized mode: tuned server with two slots.');
+    showToast('Auto mode: tuned server; short simple questions use the fast 1.5B.');
   } else {
     const normal = Array.from(sel.options).find(o => o.value === NORMAL_BACKEND && !o.disabled) || Array.from(sel.options).find(o => !o.disabled);
     if (normal) sel.value = normal.value;
@@ -2178,6 +2184,16 @@ async function performSend(promptContent, editIdx, webResults = [], trace = []) 
       render();
       saveCurrentChat();
       return;
+    }
+    if (res.headers.get('x-context-trimmed') === '1') {
+      // The gateway dropped older turns so the chat fits the model window.
+      assistantMsg.note = 'Older messages were left out to fit the model context.';
+      if (mainEl) {
+        const note = document.createElement('div');
+        note.className = 'help';
+        note.textContent = assistantMsg.note;
+        mainEl.insertBefore(note, mainEl.querySelector('.msg-actions'));
+      }
     }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();

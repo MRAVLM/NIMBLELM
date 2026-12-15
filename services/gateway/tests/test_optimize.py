@@ -245,6 +245,48 @@ async def test_non_streaming_reply_is_cached() -> None:
     assert creative.headers["x-cache"] == "BYPASS"
 
 
+async def test_trimmed_request_sets_header() -> None:
+    server = FakeServer(tokens=2)
+    config = GatewayConfig(
+        default_backend="cpp",
+        backends={
+            "cpp": Backend(
+                engine=EngineKind.LLAMACPP,
+                base_url="http://fake/v1",
+                model="fake-model",
+                context_tokens=300,
+            )
+        },
+    )
+    app = create_app(config, transport=server.transport())
+    long_body = {
+        "model": "cpp",
+        "messages": [
+            {"role": "user", "content": "A" * 800},
+            {"role": "assistant", "content": "B" * 800},
+            {"role": "user", "content": "new question"},
+        ],
+        "stream": True,
+        "cache": False,
+    }
+    short_body = {
+        "model": "cpp",
+        "messages": [{"role": "user", "content": "hi"}],
+        "stream": True,
+        "cache": False,
+    }
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://gateway"
+    ) as client:
+        trimmed = await client.post("/v1/chat/completions", json=long_body)
+        normal = await client.post("/v1/chat/completions", json=short_body)
+
+    assert trimmed.status_code == 200
+    assert trimmed.headers.get("x-context-trimmed") == "1"
+    assert normal.status_code == 200
+    assert "x-context-trimmed" not in normal.headers
+
+
 def test_context_budget_uses_the_smaller_limit() -> None:
     # No limit anywhere: trimming stays off.
     assert context_budget_chars(0, 0) == 0

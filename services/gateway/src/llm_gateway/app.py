@@ -77,6 +77,11 @@ def _auth_headers(backend: Backend) -> dict[str, str]:
     return {"Authorization": f"Bearer {backend.api_key}"} if backend.api_key else {}
 
 
+def _trimmed_headers(trimmed: bool) -> dict[str, str]:
+    """Tell the client that older history was left out to fit the context."""
+    return {"X-Context-Trimmed": "1"} if trimmed else {}
+
+
 def _auto_improve(body: Json, profile: str) -> Json:
     """Give the model a structured copy of the newest user text.
 
@@ -225,7 +230,12 @@ class Gateway:
                 payload, cached_backend = cached
                 self.metrics.cache.labels("hit").inc()
                 return JSONResponse(
-                    payload, headers={"X-Cache": "HIT", "X-Backend": cached_backend}
+                    payload,
+                    headers={
+                        "X-Cache": "HIT",
+                        "X-Backend": cached_backend,
+                        **_trimmed_headers(trimmed),
+                    },
                 )
             self.metrics.cache.labels("miss").inc()
 
@@ -235,7 +245,7 @@ class Gateway:
         for name in [model_id, *backend.fallbacks]:
             if failure is not None:
                 self.metrics.fallbacks.labels(model_id, name).inc()
-            result = await self._try_backend(name, body, started, key)
+            result = await self._try_backend(name, body, started, key, trimmed)
             if not isinstance(result, _Retryable):
                 return result
             failure = result.response
@@ -280,7 +290,12 @@ class Gateway:
         return out
 
     async def _try_backend(
-        self, name: str, body: Json, started: float, key: str | None = None
+        self,
+        name: str,
+        body: Json,
+        started: float,
+        key: str | None = None,
+        trimmed: bool = False,
     ) -> Response | _Retryable:
         backend = self.config.backends[name]
         slot = await self.admissions[name].acquire()
@@ -398,6 +413,7 @@ class Gateway:
                     headers={
                         "X-Backend": name,
                         "X-Cache": "MISS" if key is not None else "BYPASS",
+                        **_trimmed_headers(trimmed),
                     },
                 )
 
@@ -413,7 +429,12 @@ class Gateway:
                     clean_output=backend.clean_output,
                 ),
                 media_type="text/event-stream",
-                headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Backend": name},
+                headers={
+                    "Cache-Control": "no-cache",
+                    "X-Accel-Buffering": "no",
+                    "X-Backend": name,
+                    **_trimmed_headers(trimmed),
+                },
                 # Also release here: if the client disconnects before the first chunk, the
                 # generator never starts and its finally block never runs.
                 background=BackgroundTask(slot.release),
