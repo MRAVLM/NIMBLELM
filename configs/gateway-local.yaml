@@ -60,7 +60,7 @@ backends:
     label: Qwen2.5 3B · direct llama-server (optimized)
     engine: llamacpp
     base_url: http://127.0.0.1:8091/v1
-    model: qwen2.5-3b
+    model: qwen2.5:3b  # Must match serve-inference.ps1 --alias (the served id).
     clean_output: false
     language_lock: false
     context_tokens: 4096  # Mirrors the server's -c 4096.

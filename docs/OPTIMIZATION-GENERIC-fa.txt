@@ -146,7 +146,7 @@ decode این دستگاه حدود ۹۸ تا ۱۰۰ توکن در ثانیه ا
   max_context_chars: 0 · cache_ttl_s: 300 · cache_max_entries: 128
   warmup: false · warmup_all: false · auto_improve: false
   backends.optimized:
-    engine: llamacpp · base_url: http://127.0.0.1:8091/v1 · model: qwen2.5-3b
+    engine: llamacpp · base_url: http://127.0.0.1:8091/v1 · model: qwen2.5:3b (باید با --alias سرور یکی باشد)
     options: num_ctx 4096 (قرینهٔ `-c 4096` سرور؛ llama.cpp خودِ options را نمی‌خواند)
              num_batch 1024 · num_thread 6
              temperature 0.35 · top_p 0.85 · top_k 20 · min_p 0.05
