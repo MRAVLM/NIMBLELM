@@ -42,7 +42,7 @@ backends:
     ollama_native: true
     clean_output: false
     language_lock: false
-    keep_alive: 30m  # Stay warm: a cold load adds about a second to the first reply.
+    keep_alive: 24h  # Stay warm all day: after an idle unload the first reply waits about 3s.
     context_tokens: 8192
     options:
       num_ctx: 8192
