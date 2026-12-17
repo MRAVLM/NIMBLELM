@@ -916,6 +916,8 @@ let aiMemory = loadMemory();
 let editingIndex = null;
 let isStreaming = false;
 let abortController = null;
+let housekeepingAbort = null;
+let memoryPending = false;
 let titleManual = !!activeChat().manual;
 let lastTitle = activeChat().title || 'New chat';
 let webMode = localStorage.getItem('nimblelm_web_mode') === '1';
@@ -1056,6 +1058,7 @@ function renameChat(id) {
 function selectChat(id) {
   if (id === activeChatId) return;
   if (isStreaming) { showToast('Stop the current reply before switching chats.'); return; }
+  cancelHousekeeping();
   saveCurrentChat();
   closeChatMenu();
   activeChatId = id;
@@ -1076,6 +1079,7 @@ function deleteChat(id) {
   if (!target) return;
   if (isStreaming) { showToast('Stop the current reply before deleting a chat.'); return; }
   if (!confirm('Delete “' + (target.title || 'New chat') + '”? This cannot be undone.')) return;
+  cancelHousekeeping();
   chats = chats.filter(c => c.id !== id);
   if (!chats.length) chats = [{ id: newChatId(), title: 'New chat', messages: [], manual: false, pinned: false, updatedAt: Date.now() }];
   if (activeChatId === id) {
@@ -2100,6 +2104,7 @@ function settleActivityCard(row, steps) {
 
 async function performSend(promptContent, editIdx, webResults = [], trace = []) {
   if (isStreaming) return;
+  cancelHousekeeping();
   const selectedModel = document.getElementById('modelSelect').value;
   if (editIdx !== null && promptContent !== null) {
     messages = messages.slice(0, editIdx + 1);
@@ -2255,8 +2260,10 @@ async function performSend(promptContent, editIdx, webResults = [], trace = []) 
     }
     saveCurrentChat();
     if (!stopped && assistantMsg.content && !assistantMsg.content.startsWith('Error')) {
-      await summarizeMemory();
-      await updateTitle();
+      const pendingMemory = memoryPending;
+      memoryPending = false;
+      await summarizeMemory(pendingMemory);
+      if (!isStreaming) await updateTitle();
     }
   }
 }
@@ -2750,8 +2757,57 @@ function parseMemoryJson(content) {
   }
   return out;
 }
+// Housekeeping calls (memory and title) share the chat GPU. They stream and
+// keep an AbortController, so a new user message stops them at once instead of
+// queuing behind them on the single llama.cpp slot.
+function cancelHousekeeping() {
+  if (!housekeepingAbort) return;
+  const ac = housekeepingAbort;
+  housekeepingAbort = null;
+  ac.abort();
+}
+function beginHousekeeping() {
+  cancelHousekeeping();
+  const ac = new AbortController();
+  housekeepingAbort = ac;
+  return ac;
+}
+function endHousekeeping(ac) {
+  if (housekeepingAbort === ac) housekeepingAbort = null;
+}
+async function readSseText(res) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let text = '';
+  const take = (line) => {
+    if (!line.startsWith('data:')) return;
+    const data = line.slice(5).trim();
+    if (!data || data === '[DONE]') return;
+    try {
+      const chunk = JSON.parse(data);
+      const delta = chunk.choices?.[0]?.delta?.content;
+      if (delta) text += delta;
+    } catch (e) {}
+  };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) take(line);
+    }
+    if (buffer) take(buffer);
+  } finally {
+    try { reader.cancel(); } catch (e) {}
+  }
+  return text;
+}
 async function summarizeMemory(force = false) {
   if (messages.length < 2) return;
+  if (isStreaming && !force) return;
   const lastUser = [...messages].reverse().find(m => m.role === 'user');
   const lastUserText = lastUser ? messageText(lastUser) : '';
   if (!force && isGreetingOnly(lastUserText)) return;
@@ -2775,6 +2831,7 @@ async function summarizeMemory(force = false) {
     'If there is nothing, return empty arrays.',
     'Example: {"facts":["Uses Windows 11"],"preferences":["Prefers Persian replies"],"decisions":[],"constraints":[]}'
   ].join('\n');
+  const ac = beginHousekeeping();
   try {
     const model = document.getElementById('modelSelect').value;
     const res = await fetch('/v1/chat/completions', {
@@ -2785,13 +2842,15 @@ async function summarizeMemory(force = false) {
           { role: 'system', content: 'Reply with JSON only. Be accurate. Never invent facts.' },
           { role: 'user', content: 'Existing memory:\n' + JSON.stringify(aiMemory) + '\n\n' + prompt + '\n\nConversation:\n' + conversation }
         ],
-        stream: false,
+        stream: true,
         temperature: 0.2,
         max_tokens: 180
-      })
+      }),
+      signal: ac.signal
     });
-    const data = await res.json();
-    const content = data.choices?.[0]?.message?.content || data.choices?.[0]?.delta?.content;
+    if (!res.ok) return;
+    const content = await readSseText(res);
+    if (ac.signal.aborted) { memoryPending = true; return; }
     const parsed = parseMemoryJson(content);
     if (parsed && !memoryIsEmpty(parsed)) {
       aiMemory = parsed;
@@ -2799,7 +2858,11 @@ async function summarizeMemory(force = false) {
       const editor = document.getElementById('memoryEditor');
       if (editor && document.getElementById('settingsModal').classList.contains('open')) editor.value = JSON.stringify(aiMemory, null, 2);
     }
-  } catch (e) {}
+  } catch (e) {
+    if (ac.signal.aborted) memoryPending = true;
+  } finally {
+    endHousekeeping(ac);
+  }
 }
 
 async function refineMemory() {
@@ -2833,6 +2896,7 @@ function isGreetingOnly(text) {
   return ['hi','hello','hey','سلام','هلو','درود','hi there','hello there','good morning','good evening','صبح بخیر','عصر بخیر'].includes(t);
 }
 async function updateTitle() {
+  if (isStreaming) return;
   if (titleManual || messages.length < 2) return;
   const userMessages = messages.filter(m => m.role === 'user').map(messageText).map(t => t.trim()).filter(t => t && !isGreetingOnly(t));
   if (!userMessages.length) return;
@@ -2849,6 +2913,7 @@ async function updateTitle() {
     'Do not invent names, numbers, or facts.',
     'Reply with the title only. If there is no clear topic, reply: New chat'
   ].join('\n');
+  const ac = beginHousekeeping();
   try {
     const model = document.getElementById('modelSelect').value;
     const res = await fetch('/v1/chat/completions', {
@@ -2859,13 +2924,15 @@ async function updateTitle() {
           { role: 'system', content: 'Use the same language as the user messages. Be accurate. Never invent facts.' },
           { role: 'user', content: prompt + '\n\nUser messages:\n' + allUserText.slice(0, 4000) }
         ],
-        stream: false,
+        stream: true,
         temperature: 0.2,
         max_tokens: 24
-      })
+      }),
+      signal: ac.signal
     });
-    const data = await res.json();
-    const content = data.choices?.[0]?.message?.content || data.choices?.[0]?.delta?.content;
+    if (!res.ok) return;
+    const content = await readSseText(res);
+    if (ac.signal.aborted) return;
     let title = String(content || '').split('\n')[0].trim()
       .replace(/["'`]/g, '')
       .replace(/[#*_>~]/g, ' ')
@@ -2887,14 +2954,19 @@ async function updateTitle() {
       const same = finalTitle.toLowerCase().split(/\s+/).filter(w => currentWords.has(w)).length;
       if (same >= 2) return;
     }
+    if (ac.signal.aborted) return;
     document.getElementById('chatTitle').value = finalTitle;
     lastTitle = finalTitle;
     saveCurrentChat();
-  } catch (e) {}
+  } catch (e) {
+  } finally {
+    endHousekeeping(ac);
+  }
 }
 
 function newChat() {
   if (isStreaming) { showToast('Stop the current reply before starting a new chat.'); return; }
+  cancelHousekeeping();
   saveCurrentChat();
   closeChatMenu();
   const chat = { id: newChatId(), title: 'New chat', messages: [], manual: false, pinned: false, updatedAt: Date.now() };
