@@ -1510,16 +1510,25 @@ function codeBlock(code, lang) {
   const label = lang ? escapeHtml(lang) : 'code';
   return '<div class="code-block"><div class="code-head"><span>' + label + '</span><button class="code-copy" type="button">Copy</button></div><pre><code>' + escapeHtml(code) + '</code></pre></div>';
 }
+function paintMarkdown(element) {
+  element._mdTimer = null;
+  element.innerHTML = renderMarkdown(element._mdText || '');
+  const chat = document.getElementById('chat');
+  if (chat) chat.scrollTop = chat.scrollHeight;
+}
 function scheduleMarkdown(element, text) {
   if (!element) return;
+  const first = !element._mdDrawn;
   element._mdText = text;
+  if (first) {
+    // Paint the first chunk now; waiting for a timer made the reply look 70ms
+    // slower to start even when the first token had already arrived.
+    element._mdDrawn = true;
+    paintMarkdown(element);
+    return;
+  }
   if (element._mdTimer) return;
-  element._mdTimer = setTimeout(() => {
-    element._mdTimer = null;
-    element.innerHTML = renderMarkdown(element._mdText || '');
-    const chat = document.getElementById('chat');
-    if (chat) chat.scrollTop = chat.scrollHeight;
-  }, 70);
+  element._mdTimer = setTimeout(() => paintMarkdown(element), 50);
 }
 function renderMarkdown(text) {
   text = cleanForeignScript(text);
@@ -2656,7 +2665,6 @@ async function send() {
       paintActivityCard(liveCard, trace);
       showToast('Web search failed. I will answer without sources.');
     }
-    await new Promise(resolve => setTimeout(resolve, 250));
   }
   await performSend(content, editIdx, webResults, trace);
   // The live card and the saved bubble both hold the same trace now. The
