@@ -72,7 +72,7 @@
   PYTHONPATH="packages/llm-bench/src" python -m llm_bench run \
     -c configs/bench-nimblelm.yaml -e gateway --tag gateway-opt
 
-خروجی خام بنچمارک در benchmarks/results/ نگه داشته شد.
+خروجی خام بنچمارک به‌صورت محلی در benchmarks/results/ ساخته می‌شود و در git نگه داشته نمی‌شود (در .gitignore است).
 
 Ollama parallel (port 11436, OLLAMA_NUM_PARALLEL=2)، تست‌شده 2026-12-10:
 - تک‌کاربر: TTFT چت ۴۳ms و ۹۳٫۹ tok/s (مثل معمولی ۹۶). کندتر نیست.
@@ -81,7 +81,7 @@ Ollama parallel (port 11436, OLLAMA_NUM_PARALLEL=2)، تست‌شده 2026-12-10
   حدود ۲ گیگ بیشتر مصرف می‌کند، چون حالت موازی برای هر اسلات KV کامل نگه می‌دارد.
 - نتیجه: Ollama parallel هم مشکل صف را حل می‌کند، ولی حافظه بیشتری می‌خواهد.
   server tuned هنوز بهترین انتخاب است: TTFT کمتر، حافظه کمتر، سرعت دوکاربر مشابه.
-- خروجی: benchmarks/results/20261210-103734-ollama-parallel-test.json
+- خروجی محلی (track نشده): benchmarks/results/20261210-103734-ollama-parallel-test.json
 
 App switch (دکمه Optimized در ui/dist/index.html):
 - بین backend معمولی (persian/Ollama) و tuned (llama-server روی 8091) جابه‌جا می‌شود.

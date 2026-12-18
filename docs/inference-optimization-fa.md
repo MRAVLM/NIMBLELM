@@ -2,6 +2,8 @@
 
 تاریخ بررسی منابع و سیستم: ۲۰۲۶-۱۲-۱۲.
 
+> این سند عددها و اندازه‌گیری‌های تاریخی همان تاریخ را نگه می‌دارد. مسیر cold start فعلی و تأییدشده در بخش «اجرا روی همین سیستم» به‌روز شده است.
+
 ## نتیجه و محدودهٔ واقعی
 
 - سیستم فعلی: RTX 4060 با ۸ GiB VRAM، i5-12400 با ۶ هستهٔ فیزیکی، حدود ۱۶ GiB RAM.
@@ -55,23 +57,50 @@ state recurrent دارند. فرض transformer معمولی برای همهٔ م
 
 ## اجرا روی همین سیستم
 
-```powershell
-python -m nimblelm.cli models local
-python -m nimblelm.cli plan --model qwen3.5:4b --memory-gib 6 --context 8192
+مسیر cold start تأییدشده (۲۰۲۶-۱۲-۱۸، ویندوز): مدل‌های نصب‌شدهٔ `qwen2.5:3b` و
+`qwen2.5:1.5b-instruct` در `configs/gateway-local.yaml` استفاده می‌شوند. عددهای
+`qwen3.5:4b` در بخش‌های تاریخی همین سند مربوط به اندازه‌گیری‌های ۲۰۲۶-۱۲-۱۲ هستند و
+مدل این مسیر نیستند.
 
-$env:PYTHONPATH = "services/gateway/src;packages/llm-agent/src"
-python -m llm_gateway -c configs/gateway-local.yaml --port 8000
+۱) Ollama (ترمینال اول):
+
+```powershell
+ollama serve
+# تا آماده شدن: curl http://127.0.0.1:11434/api/tags
 ```
 
-مدل پیش‌فرض این config همان مدل موجود است. برای مدل دیگر فقط ID مدل نصب‌شده و گزینه‌های مناسب
-همان دستگاه را تنظیم کنید؛ این دستورها مدلی دانلود نمی‌کنند. برای warmup باید آگاهانه `warmup: true`
-بگذارید؛ پیش‌فرض خاموش است تا startup و VRAM بی‌دلیل مصرف نشود. `keep_alive: 5m` عمر اقامت بیکار را محدود می‌کند.
+۲) llama-server (PowerShell، از ریشهٔ پروژه؛ اول Ollama باید بالا باشد چون وزن‌ها از
+`/api/show` خوانده می‌شوند و دانلودی انجام نمی‌شود):
 
-### مسیر مستقیم اختیاری llama.cpp
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/serve-inference.ps1 -Model qwen2.5:3b -Port 8091
+# تا 200 شدن: curl http://127.0.0.1:8091/health
+```
+
+۳) gateway (Git Bash روی ویندوز):
+
+```bash
+B="$(pwd -W)"
+PYTHONPATH="$B/services/gateway/src;$B/packages/llm-bench/src;$B/packages/llm-agent/src" \
+  python -m llm_gateway -c configs/gateway-local.yaml --port 8000 --ui-dir ui/dist
+# تا 200 شدن: curl http://127.0.0.1:8000/healthz
+# warmup مدل ۱٫۵B را با keep_alive 24h گرم می‌کند: curl http://127.0.0.1:11434/api/ps
+```
+
+`configs/gateway-local.yaml` فقط مدل‌های نصب‌شده را دارد؛ `warmup: true` برای `fast` با
+`keep_alive: 24h` و `local` با `keep_alive: 5m` تنظیم شده است. اگر gateway را پیش از آماده‌شدن
+Ollama یا llama-server اجرا کردید، آن را دوباره اجرا کنید تا warmup انجام شود.
+
+```powershell
+python -m nimblelm.cli models local
+python -m nimblelm.cli plan --model qwen2.5:3b --memory-gib 6 --context 8192
+```
+
+### مسیر مستقیم llama.cpp
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/serve-inference.ps1 `
-  -Model qwen3.5:4b -ContextPerSlot 8192 -Slots 1 -Port 8091
+  -Model qwen2.5:3b -Port 8091
 ```
 
 - به‌طور پیش‌فرض **متنی** است؛ فایل projector برای درخواست متنی بارگذاری نمی‌شود. حذف آن افت کیفیت
@@ -158,8 +187,8 @@ GPU memory نیز مصرف **کل دستگاه** است، نه فقط یک پر�
 پاس‌شدن آن اثبات کیفیت عمومی نیست. برای quantization باید ارزیابی held-out، PPL/KL و تست‌های واقعی
 کاربر، به‌ویژه reasoning، context بلند، ابزار و تصویر انجام شود.
 
-گزارش اولیهٔ این جلسه:
-`benchmarks/results/inference-20261212-ollama-reference.json`.
+گزارش اولیهٔ این جلسه به‌صورت محلی در
+`benchmarks/results/inference-20261212-ollama-reference.json` ساخته شد (این فایل در git نیست).
 این گزارش **تحت تداخل و نامعتبر برای مقایسه** است؛ ۱۰/۱۲ تست ساده پاس شد و دو مورد به سقف ۱۵۳۶ توکن
 خوردند. هیچ نتیجهٔ بهبود یا هم‌ارزی کیفیت از آن استخراج نشده است.
 

@@ -59,7 +59,7 @@ generator never starts, a response background task releases the slot).
 ## Overhead
 
 Measured against an instant fake backend, so the engine contributes nothing
-([full results](../../benchmarks/results/20261030-004000-gateway-overhead/README.md)):
+(raw benchmark output was generated locally and is not tracked in git):
 
 | | Direct | Via gateway |
 |---|---:|---:|

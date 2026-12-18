@@ -144,15 +144,15 @@ decode این دستگاه حدود ۹۸ تا ۱۰۰ توکن در ثانیه ا
 الف) `configs/gateway-local.yaml`
   default_backend: optimized
   max_context_chars: 0 · cache_ttl_s: 300 · cache_max_entries: 128
-  warmup: false · warmup_all: false · auto_improve: false
+  warmup: true · warmup_backends: [fast] · warmup_all: false · auto_improve: false
   backends.optimized:
     engine: llamacpp · base_url: http://127.0.0.1:8091/v1 · model: qwen2.5:3b (باید با --alias سرور یکی باشد)
     options: num_ctx 4096 (قرینهٔ `-c 4096` سرور؛ llama.cpp خودِ options را نمی‌خواند)
              num_batch 1024 · num_thread 6
              temperature 0.35 · top_p 0.85 · top_k 20 · min_p 0.05
-    fallbacks: [] · max_concurrency: 1 · queue_timeout_s: 60
-  backends.local: Qwen2.5 3B روی Ollama 11434 (num_ctx 8192) — پیش‌فرض نیست
-  backends.fast: Qwen2.5 1.5B روی Ollama 11434 (num_ctx 8192) — برای وقتی سرعت مهم‌تر است
+    fallbacks: [local] · max_concurrency: 1 · queue_timeout_s: 60
+  backends.local: Qwen2.5 3B روی Ollama 11434 (num_ctx 8192 · keep_alive 5m · fallbacks: [optimized]) — پیش‌فرض نیست
+  backends.fast: Qwen2.5 1.5B روی Ollama 11434 (num_ctx 8192 · keep_alive 24h · fallbacks: [optimized]) — برای وقتی سرعت مهم‌تر است
 
 ب) `scripts/serve-inference.ps1` (پیش‌فرض‌ها همان چیزی است که سنجیده شد)
   -c 4096 (ContextPerSlot) · -np 1 · -b 1024 · -ub 1024 · -t 6 · --threads-batch 6
@@ -179,13 +179,23 @@ decode این دستگاه حدود ۹۸ تا ۱۰۰ توکن در ثانیه ا
 
 ۵) فرمان‌های بازتولید
 ---------------------
-سرور (PowerShell، از ریشهٔ پروژه؛ وزن‌ها از Ollama خوانده می‌شود، دانلود ندارد):
-  scripts\serve-inference.ps1 -Model qwen2.5:3b -Port 8091
+راه‌اندازی از حالت کاملاً خاموش (تأییدشده روی ویندوز؛ ترتیب مهم است):
 
-درگاه (Git Bash روی ویندوز):
-  B="H:/code's/GitHub/NIMBLELM"
+۱) Ollama (ترمینال اول؛ مدل‌های qwen2.5:3b و qwen2.5:1.5b-instruct باید نصب باشند):
+  ollama serve
+  # تا آماده شدن: curl http://127.0.0.1:11434/api/tags
+
+۲) llama-server (PowerShell، از ریشهٔ پروژه؛ Ollama باید بالا باشد چون وزن‌ها از /api/show خوانده می‌شود، دانلود ندارد):
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\serve-inference.ps1 -Model qwen2.5:3b -Port 8091
+  # تا 200 شدن: curl http://127.0.0.1:8091/health
+
+۳) درگاه (Git Bash روی ویندوز؛ از ریشهٔ پروژه):
+  B="$(pwd -W)"  # مسیر ویندوزی ریشهٔ پروژه در Git Bash
   PYTHONPATH="$B/services/gateway/src;$B/packages/llm-bench/src;$B/packages/llm-agent/src" \
     python -m llm_gateway -c configs/gateway-local.yaml --port 8000 --ui-dir ui/dist
+  # تا 200 شدن: curl http://127.0.0.1:8000/healthz
+  # warmup مدل ۱٫۵B را با keep_alive 24h گرم می‌کند: curl http://127.0.0.1:11434/api/ps
+  # بررسی مدل‌ها: curl http://127.0.0.1:8000/v1/models
 
 سنجش اصلی (۴۸ نمونه هر بازو):
   python scripts/bench.py ab

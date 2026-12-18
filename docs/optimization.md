@@ -7,10 +7,12 @@ Measured results on this machine (RTX 4060 8 GB, Qwen2.5 3B, `persian` backend):
 - Short prompt, 3 runs, `num_batch=256`: TTFT p50 0.0745 s, decode 85.39 tokens/s.
 - Cache: miss 0.1008 s, hit 0.0111 s (ratio 9.08) on the short-prompt run.
 
-Files:
-- `docs/optimization-results.json`
+The raw benchmark JSON files are generated locally and are not tracked in git:
+- `docs/optimization-results.json` (default output of `scripts/bench_gateway.py`)
 - `docs/optimization-batch-256.json`
 - `docs/optimization-batch-512.json`
+
+Regenerate them with the benchmark scripts; these paths are in `.gitignore`.
 
 The fit estimator now accepts real architecture fields: layers, KV heads, and head dim.
 KV bytes = 2 * layers * kv_heads * head_dim * ctx * bytes_per_value.

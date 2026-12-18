@@ -58,35 +58,73 @@ scripts/           # Utility scripts
 ## Local chat UI
 
 The gateway serves the glass UI from `ui/dist` on `http://127.0.0.1:8000`.
-The current local configuration uses the installed **Qwen3.5 4B** through native
-Ollama. Older Qwen2.5 profiles remain available for machines with those weights.
+`configs/gateway-local.yaml` uses the installed **Qwen2.5 3B** for `optimized`
+(direct llama-server on port 8091) and `local` (Ollama on port 11434), and
+**Qwen2.5 1.5B Instruct** for `fast` (Ollama). It does not download or change
+model weights.
 
-```bash
-# Start Ollama first, then the gateway (with workspace dependencies installed)
-uv run python -m llm_gateway --config configs/gateway-local.yaml
-```
+### Start the local stack (cold start)
+
+Run these steps from the repository root on Windows, in the order shown. Use a
+separate terminal for each long-running command.
+
+1. Start Ollama:
+
+   ```bash
+   ollama serve
+   ```
+
+   Wait until `curl http://127.0.0.1:11434/api/tags` lists `qwen2.5:3b` and
+   `qwen2.5:1.5b-instruct`.
+
+2. Start llama-server. Ollama must already be up, because the script finds the
+   existing GGUF path through Ollama (it does not copy or download weights):
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/serve-inference.ps1 -Model qwen2.5:3b -Port 8091
+   ```
+
+   Wait until `curl http://127.0.0.1:8091/health` returns `200` (about 16 s in the
+   verified cold start).
+
+3. Start the gateway (Git Bash on Windows):
+
+   ```bash
+   B="$(pwd -W)"
+   PYTHONPATH="$B/services/gateway/src;$B/packages/llm-bench/src;$B/packages/llm-agent/src" \
+     python -m llm_gateway -c configs/gateway-local.yaml --port 8000 --ui-dir ui/dist
+   ```
+
+   Wait until `curl http://127.0.0.1:8000/healthz` returns `200`. Startup warmup
+   loads `qwen2.5:1.5b-instruct` with `keep_alive: 24h`; verify with
+   `curl http://127.0.0.1:11434/api/ps`. `curl http://127.0.0.1:8000/v1/models`
+   should show `local`, `fast` and `optimized` as available.
+
+Only ports `8000`, `8091` and `11434` should listen. If the gateway was started
+before the other two services were ready, restart it so warmup can load the fast
+model.
 
 ### Models and downloads
 
-`configs/gateway-local.yaml` expects `qwen3.5:4b` to be installed already. Use
-`python -m nimblelm.cli models local` to inspect your machine. The following
-Qwen2.5 commands are optional legacy profiles, not required for the current setup.
+`configs/gateway-local.yaml` needs `qwen2.5:3b` and `qwen2.5:1.5b-instruct`. Check
+installed models with `python -m nimblelm.cli models local`.
 
 The agent does not download model files. Pull them yourself. If your VPN has a
 data cap, **turn the VPN off before these downloads**. Model files are large.
 
 ```bash
-ollama pull qwen2.5:3b            # default: better Persian
-ollama pull qwen2.5:1.5b-instruct # fast option
-ollama pull qwen2.5:0.5b          # optional draft model
-ollama pull qwen2.5vl:3b          # images (about 3 GB)
-ollama pull llama3.2:3b           # multilingual option
-ollama pull qwen3:1.7b            # balanced option
+ollama pull qwen2.5:3b            # optimized and local (3B)
+ollama pull qwen2.5:1.5b-instruct # fast (1.5B)
 ```
 
-A model option is disabled in the UI until its file is pulled. The gateway sends
-`keep_alive: 30m`, `num_ctx: 4096` and `num_batch: 512` to Ollama by default. These
-settings keep the model warm and reduce memory use.
+Older `configs/gateway.yaml` and `configs/gateway-ollama.yaml` profiles reference
+other models such as `qwen3.5:4b`, `qwen2.5:0.5b`, `qwen2.5vl:3b`, `llama3.2:3b`
+and `qwen3:1.7b`. They are not required for the local stack.
+
+A model option is disabled in the UI until its weights are available. In
+`configs/gateway-local.yaml`, `fast` uses `keep_alive: 24h`, `local` uses
+`keep_alive: 5m`, and Ollama backends send `num_ctx: 8192` and `num_batch: 512`.
+`optimized` targets the llama-server on port 8091 with context 4096.
 
 ### Optional: faster decoding with a draft model
 
@@ -166,16 +204,16 @@ Qwen2.5-VL.
 
 ### Inference optimization
 
-**Current model-agnostic path (2026-12-12):** use `configs/gateway-local.yaml` for
-the installed `qwen3.5:4b`, with native Ollama options and unchanged model sampling.
-The older Qwen2.5 measurements/settings below are historical, not guarantees for other models.
+**Current local path:** use `configs/gateway-local.yaml` with the installed
+`qwen2.5:3b` and `qwen2.5:1.5b-instruct` models, native Ollama options for the
+Ollama backends and the direct llama-server path for `optimized`. Model sampling
+is unchanged. See [Start the local stack](#start-the-local-stack-cold-start) for
+the verified cold-start order (Ollama, llama-server, gateway).
 
 ```powershell
 python -m nimblelm.cli models local
-python -m nimblelm.cli plan --model qwen3.5:4b --memory-gib 6 --context 8192
-python -m nimblelm.cli plan --model qwen3.5:4b --target android --memory-gib 4 --context 2048
-$env:PYTHONPATH = "services/gateway/src;packages/llm-agent/src"
-python -m llm_gateway -c configs/gateway-local.yaml
+python -m nimblelm.cli plan --model qwen2.5:3b --memory-gib 6 --context 8192
+python -m nimblelm.cli plan --model qwen2.5:3b --target android --memory-gib 4 --context 2048
 ```
 
 See [the inference report and research references (فارسی)](docs/inference-optimization-fa.md)
@@ -185,7 +223,7 @@ No universal lossless compression or verified phone benchmark is claimed.
 - **Context budget**: old turns are dropped at `max_context_chars: 12000`.
 - **Response cache**: low-temperature non-streaming replies are reused for 300 s.
   A local cached reply returned in 0.019 s; a warm model call took 0.512 s.
-- **Warm model**: `keep_alive: 30m` avoids a cold start between messages.
+- **Warm model**: gateway startup warmup loads `fast` (`qwen2.5:1.5b-instruct`) with `keep_alive: 24h`; `local` uses `keep_alive: 5m`.
 - **Memory limits**: `num_ctx` and `num_batch` are fixed to safe values.
 - **Streaming UI**: Markdown rendering is throttled to 70 ms to avoid CPU spikes.
 - **Speculative decoding**: use a draft model for faster decoding (see below).
