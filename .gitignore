@@ -40,6 +40,11 @@ rust/*/target/
 
 # Local temp scripts
 AppData/
+
+# Generated benchmark output
+benchmarks/results/
+docs/optimization-results.json
+docs/optimization-batch-*.json
 *.so
 *.rlib
 *.rmeta
