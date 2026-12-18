@@ -438,3 +438,108 @@ optimized یعنی ۳B) می‌فرستد: `summarizeMemory` (سقف ۱۸۰ تو
 - کنسول خطایی نداشت؛ `node --check` روی هر دو اسکریپت UI پاس؛
   تست‌های gateway (test_optimize + test_gateway) ۳۶ passed.
 
+
+۱۳) بازبینی سیستم‌سطح، GPU و زیرساخت (۱۸ دسامبر)
+------------------------------------------------
+هدف: نگاه از بیرون به کل مسیر بهینه‌سازی؛ بدون تغییر وزن، کوانتیزیشن،
+بودجهٔ جواب یا تنظیم ماندگار GPU.
+
+الف) پروفایل GPU، VRAM و مسیر داده (بنچ scripts/bench-systems.py)
+ابزار: nvml (pynvml) همراه درخواست‌های واقعی UI-شکل، ۲ دور، ۸ نمونه هر مدل.
+- GPU Utilization در حین decode مدل ۳B: میانگین ۸۰–۸۱٪، اوج ۹۰–۹۳٪.
+  یعنی GPU تقریباً اشباع است و کار زیادی برای بیدارکردن هسته‌ها نمانده.
+- VRAM حالت گرم (هر دو مدل + دسکتاپ): حدود ۴٫۷–۵٫۰ از ۸٫۱۹ گیگابایت؛
+  اوج در حین بار: ۵۰۴۰MiB (قبل) و ۴۹۸۹MiB (بعد). ۱٫۵B=۱٫۲۹GB،
+  ۳B مستقیم ~۲٫۷GB و بقیه سیستم/مرورگر؛ فضای آزاد ~۳٫۱–۳٫۲GB.
+- decode: 3B بین ۸۴–۱۰۲ tok/s و 1.5B بین ۸۲–۱۲۱ tok/s در این سنجش
+  کوتاه. سقف نظری ۳B با ~۱٫۹GB وزن و پهنای باند ۲۷۲GB/s حدود ۱۴۳ tok/s
+  است؛ فاصله تا سقف از جنس kernel/bandwidth است، نه سربار برنامه.
+- Kernel/CUDA/Tensor core/Fusion: باینری llama-server از Ollama می‌آید
+  (نسخه 0.5.0-dev build 631109b34) و سورس آن در این مخزن نیست. در لاگ سرور
+  graphs reused = 1 دیده می‌شود و -ngl auto، -fa on، KV f16،
+  --cache-idle-slots، --ctx-checkpoints 4، --poll 100 و --prio 2 فعال‌اند.
+  sweepهای قبلی (رشته، batch/ubatch، poll، KV q8/q4، --no-mmap،
+  GGML_CUDA_GRAPH_OPT=1، -bs، درفت) سود نداشتند یا کیفیت را کم کردند؛
+  پس تکرار نشدند و کد kernel قابل بهینه‌سازی در مخزن نیست.
+- GPU partitioning: یک RTX 4060 مصرفی؛ MIG/چند GPU ندارد. حالت ۲ اسلات
+  (ContextPerSlot 4096، -c 8192) مستقیم A/B شد:
+  تک‌درخواست ۱۴۱ms (۱ اسلات) در برابر ۱۶۳ms (۲ اسلات)؛
+  n=4: throughput ۹۵→۱۱۰ tok/s (فقط +۱۶٪) ولی اولین درخواست هم‌زمان
+  ۸۵۷۷ms جریمهٔ ساخت graph داشت و VRAM بیشتری می‌خواست. رد شد؛
+  سرور آزمایشی 8092 بسته شد و هیچ تنظیمی روی کارت نماند.
+- GPU↔CPU: کش prompt سرور ~۸۲٪ (بخش ۱۲) و prefill تازه ~۳۷ توکن؛
+  --no-mmap قبلاً سود نداشت؛ گلوگاه جابه‌جایی داده نیست.
+
+ب) Scalability، admission و load balancing
+- با max_concurrency=1 و max_queue=4، درخواست‌های هم‌زمان ۱/۲/۴ همه ۲۰۰
+  و با کیفیت کامل (۱۴/۱۴) پاسخ گرفتند؛ صف سریال اجرا می‌شود:
+  throughput کل ثابت ~۸۱–۸۶ tok/s (تک‌اسلات GPU) و میانهٔ درخواست از
+  ۱۴۵ms (n=1) به ۲۵۲ms (n=2) و ۳۶۳ms (n=4) می‌رسد. این عمدی است:
+  ظرفیت واقعی کارت یک decode هم‌زمان است؛ بیشتر از آن فقط در صف می‌ماند.
+- fast و optimized هم‌زمان: fast ۱۹۵ms (کیفیت ۲/۲)، optimized ۲۵۱ms (۲/۲)؛
+  بدون خطا و بدون رقابت مخرب (دو پروسهٔ جدا دارند).
+- cache پاسخ قطعی (temperature=0، non-stream): بار اول MISS ۵۵–۵۸ms،
+  بار دوم HIT ۲–۴ms.
+
+ج) High availability و failover هم‌کیفیت (تغییر این دور)
+- در configs/gateway-local.yaml:
+  optimized.fallbacks: [local]  (همان وزن‌های ۳B روی Ollama)
+  local.fallbacks: [optimized]  (همان وزن‌های ۳B روی سرور مستقیم)
+  fast.fallbacks: [optimized]   (۳B قوی‌تر است؛ هرگز مدل ضعیف‌تر جایگزین نمی‌شود)
+- تست قطعی واقعی:
+  * توقف 8091، درخواست optimized → HTTP 200، هدر x-backend: local،
+    پاسخ درست «The capital of Japan is Tokyo»؛ شمارندهٔ
+    llm_gateway_fallbacks_total{from="optimized",to="local"} = 1.
+  * توقف Ollama، درخواست fast → HTTP 200، x-backend: optimized،
+    پاسخ درست؛ fallback از fast به optimized ثبت شد.
+  * مسیر عادی بعد از برگشت سرور: x-backend: optimized و ۲۳۰–۲۷۰ms.
+- بهبود تأخیر failover: در app.py وقتی fallback تعریف شده، تلاش مجدد
+  اتصال به بک‌اند اصلی حذف شد (بدون fallback رفتار قبلی حفظ شده است).
+  در ویندوز هر اتصال به پورت بسته ~۲ ثانیه طول می‌کشد؛ پس این حذف
+  ~۲ ثانیه از قطعی کم می‌کند:
+  * failover گرم optimized→local: ۴٫۳۵s → ۲٫۱۴s
+  * failover سرد (load 3B در Ollama): ۶٫۳۵s → ۵٫۱۱s
+  * failover fast→optimized (Ollama خواب): ۴٫۳۴s (قبل از حذف retry)
+  (باقی ~۲ ثانیه، تأخیر TCP ویندوز روی پورت بسته است و load سرد مدل.)
+- تست جدید: test_fallback_skips_primary_connect_retry_when_configured؛
+  تست config محلی به‌روز شد تا fallback هم‌وزن را تأیید کند.
+  pytest: 60 passed (test_resilience + test_gateway + test_optimize +
+  test_ollama_native).
+
+د) API management، durability، consistency، distribution
+- API: /healthz، /v1/models با available زنده، /metrics (TTFT/TPOT/صف/fallback)
+  و هدرهای X-Backend/X-Cache/X-Context-Trimmed کار می‌کنند.
+- Durability/consistency: تاریخچه، حافظه و عنوان چت در localStorage مرورگر
+  است؛ کش پاسخ gateway در حافظه با TTL 300s و ۱۲۸ ورودی است (با ری‌استارت
+  پاک می‌شود، طبق طراحی). این برنامه تک‌کاربره و تک‌ماشین است؛
+  multi-region/distribution معنا ندارد و اضافه نشد. HA واقعی همین
+  fallback هم‌کیفیت روی یک ماشین است.
+- VRAM/keep-alive: 24h برای 1.5B همان ۱٫۲۹GB را نگه می‌دارد تا ۳ ثانیه
+  cold-start نباشد؛ با ~۳٫۱GB فضای آزاد قابل قبول است. آزادکردن دستی:
+  ollama stop qwen2.5:1.5b-instruct
+
+ه) بنچ نهایی قبل/بعد (همان ۴ کار، ۲ دور، ۸ نمونه هر مدل، مسیر gateway)
+| سنجه | قبل | بعد |
+| fast TTFT / total | 36 / 171ms | 30 / 156ms |
+| optimized TTFT / total | 36 / 196ms | 29 / 163ms |
+| کیفیت fast / optimized | 8/8 و 8/8 | 8/8 و 8/8 |
+| GPU util میانگین / اوج | 81% / 93% | 80% / 90% |
+| VRAM اوج | 5040MiB | 4989MiB |
+| n=4 batch wall / throughput | 708ms / 82 tok/s | 667ms / 86 tok/s |
+| cache MISS→HIT | 55→2ms | 58→4ms |
+| failover گرم | 4.35s | 2.14s |
+تغییر اصلی این دور در مسیر عادی نیست؛ مسیر عادی دست‌نخورده ماند تا کیفیت
+و سرعت فعلی حفظ شود. تنها تغییر کد gateway حذف retry هنگام وجود fallback
+است و بقیه موارد پیکربندی/تست/سند است. تفاوت‌های جزئی اعداد در حد نوسان
+اجراست (GPU/کش گرم متفاوت).
+
+و) بازگشت خودکار تنظیمات سخت‌افزار
+- هیچ اسکریپت این دور کلاک GPU، power limit، تنظیم ویندوز یا NVIDIA را
+  عوض نکرده؛ اسکریپت‌ها فقط پروسهٔ سرور را اجرا/متوقف می‌کنند و با
+  بسته‌شدن، همه چیز به حالت قبل برمی‌گردد.
+- سرور آزمایشی 8092 متوقف شد؛ کپی ۳B داخل Ollama (برای تست failover) با
+  keep_alive=0 آزاد شد؛ ۱٫۵B با keep_alive 24h دوباره گرم است.
+- استک نهایی سالم: gateway :8000، llama-server :8091، Ollama :11434؛
+  VRAM ~۴٫۷–۵٫۰ گیگابایت از ۸٫۱۹.
+- بازتولید بنچ: python scripts/bench-systems.py --rounds 2
+
