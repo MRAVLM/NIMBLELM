@@ -1,0 +1,1 @@
+{"name": "Code review", "slug": "code-review", "version": "0.1.0", "description": "Review code for bugs, risks, and missing tests.", "permissions": ["fs.read"], "required_tools": ["fs.list_dir", "fs.read_file"], "entrypoint": "SKILL.md"}

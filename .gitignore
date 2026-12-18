@@ -26,10 +26,20 @@ models/
 
 # UI
 node_modules/
-ui/dist/
+ui/check-*.png
+check_js_tmp.js
+
+# Local agent state
+.nimblelm/
+.nimblelm-trash/
+*.pyd
 
 # Rust build artifacts
 rust/target/
+rust/*/target/
+
+# Local temp scripts
+AppData/
 *.so
 *.rlib
 *.rmeta

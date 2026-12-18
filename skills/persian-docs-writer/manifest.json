@@ -1,0 +1,1 @@
+{"name": "Persian docs writer", "slug": "persian-docs-writer", "version": "0.1.0", "description": "Write natural Persian documentation.", "permissions": ["fs.read"], "required_tools": ["fs.list_dir", "fs.read_file"], "entrypoint": "SKILL.md"}

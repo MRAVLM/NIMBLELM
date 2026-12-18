@@ -1,0 +1,1 @@
+{"name": "Performance profiler", "slug": "performance-profiler", "version": "0.1.0", "description": "Measure TTFT, TPOT, and memory before claims.", "permissions": ["fs.read"], "required_tools": ["fs.list_dir", "fs.read_file"], "entrypoint": "SKILL.md"}

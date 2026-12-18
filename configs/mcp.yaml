@@ -1,0 +1,5 @@
+mcp:
+  servers: []
+  notes:
+    - Each server needs explicit permission for its tools.
+    - A dead server must not crash the gateway.

@@ -1,0 +1,560 @@
+NimbleLM Icon Set — Concept 1
+نسخه ۱.۰ · فرمت: SVG · سازگار با index.html موجود (glassmorphism / تم روشن و تیره)
+
+خلاصه
+این فایل جایگزین تمام ایموجی‌ها و گلیف‌های متنی رابط NimbleLM است (⚙ + 🌐 ✨ ➤ ■ ◐ 📌 ⋯ 🖼️ 📄 🎛️ 💬 ×) به‌علاوه‌ی لوگوی برند و چند آیکون اختصاصی پروژه (بنچمارک، چیپ، مدل، سرعت). همه‌ی آیکون‌ها بر اساس Concept 1 طراحی شده‌اند: خط پیوسته‌ی هندسی، گوشه‌های گرد، و یک «نود» رنگی که از مونوگرام N لوگو می‌آید.
+
+سه چیز در این فایل هست:
+1. فایل لوگو (logo-mark.svg) با گرادیان برند — جایگزین /logo-mark.png
+2. یک اسپرایت واحد با ۲۸ <symbol> — همه‌ی آیکون‌های رابط
+3. کد CSS و JS و جدول جایگزینی دقیق برای فایل HTML فعلی
+
+ایموجی‌ها روی ویندوز، اندروید و مک سه شکل کاملاً متفاوت دارند و رنگ تم را نمی‌گیرند. این ست با currentColor کار می‌کند، یعنی خودکار با تم روشن/تیره و با --accent کاربر هماهنگ می‌شود. هزینه‌اش: حدود ۶ کیلوبایت کد اضافه در HTML و یک بار ویرایش حدود ۲۰ نقطه از فایل.
+
+۱. قواعد طراحی ست (Design System)
+
+ویژگی	مقدار
+گرید	24×24 (لوگو: 56×44 و 48×48)
+حاشیه‌ی امن	۲ واحد از هر طرف
+ضخامت خط	1.8 (در اندازه‌های زیر ۱۸px: 2)
+انتها و اتصال خط	round / round
+رنگ خط	currentColor (از رنگ دکمه ارث می‌برد)
+رنگ نود	var(--accent) (پیش‌فرض #38bdf8)
+گرادیان برند	#2dd4bf → #38bdf8 → #4f7cff → #a855f7
+قانون نود	هر آیکون حداکثر یک عنصر accent دارد؛ نه بیشتر
+پر کردن (fill)	فقط برای Stop، نیم‌ماه تم، و نودها
+
+گرادیان فقط برای لوگو و حالت‌های برندی استفاده می‌شود. آیکون‌های رابط تک‌رنگ می‌مانند تا در سایز ۱۶–۲۰ پیکسل خوانا بمانند؛ گرادیان در آن اندازه به یک لکه‌ی خاکستری تبدیل می‌شود.
+
+۲. لوگو — logo-mark.svg
+جایگزین مستقیم /logo-mark.png در سه جای فایل: <link rel="icon">، .brand .logo، .avatar.assistant img و .empty-state .big-logo.
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 44" width="56" height="44" role="img" aria-label="NimbleLM">
+  <defs>
+    <linearGradient id="nlmBrand" x1="6" y1="40" x2="50" y2="6" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="0.42" stop-color="#38bdf8"/>
+      <stop offset="0.74" stop-color="#4f7cff"/>
+      <stop offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+  <polyline points="12,36 15,8 41,36 44,8"
+            fill="none" stroke="url(#nlmBrand)" stroke-width="6"
+            stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24" cy="13.5" r="2.4" fill="#7dd3fc"/>
+  <circle cx="34" cy="31" r="2.4" fill="#c4b5fd"/>
+</svg>
+
+نسخه‌ی مربعی برای فاوآیکون و آواتار (48×48)
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="NimbleLM">
+  <defs>
+    <linearGradient id="nlmBrandSq" x1="4" y1="44" x2="44" y2="4" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="0.45" stop-color="#38bdf8"/>
+      <stop offset="0.78" stop-color="#4f7cff"/>
+      <stop offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="13" fill="url(#nlmBrandSq)"/>
+  <polyline points="14,35 16.5,13 31.5,35 34,13"
+            fill="none" stroke="#06101f" stroke-width="5"
+            stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+  <circle cx="22" cy="18" r="1.9" fill="#06101f" opacity="0.92"/>
+</svg>
+
+نسخه‌ی تک‌رنگ (برای چاپ، مهر، و README تیره)
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 44" width="56" height="44" role="img" aria-label="NimbleLM">
+  <polyline points="12,36 15,8 41,36 44,8"
+            fill="none" stroke="currentColor" stroke-width="6"
+            stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24" cy="13.5" r="2.4" fill="currentColor" opacity="0.55"/>
+  <circle cx="34" cy="31" r="2.4" fill="currentColor" opacity="0.55"/>
+</svg>
+
+لاک‌آپ افقی (لوگو + نام)
+فونت را قبل از انتشار به outline تبدیل کنید، وگرنه روی سیستمی که Space Grotesk ندارد شکل متن عوض می‌شود.
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 44" width="240" height="44" role="img" aria-label="NimbleLM">
+  <defs>
+    <linearGradient id="nlmLockup" x1="6" y1="40" x2="50" y2="6" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="0.45" stop-color="#38bdf8"/>
+      <stop offset="0.78" stop-color="#4f7cff"/>
+      <stop offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+    <linearGradient id="nlmLm" x1="150" y1="34" x2="230" y2="10" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="0.5" stop-color="#4f7cff"/>
+      <stop offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+  <polyline points="10,34 13,10 35,34 38,10"
+            fill="none" stroke="url(#nlmLockup)" stroke-width="5.2"
+            stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="21" cy="15" r="2" fill="#7dd3fc"/>
+  <text x="54" y="30" font-family="Space Grotesk, system-ui, sans-serif" font-size="25" font-weight="600" fill="currentColor">Nimble</text>
+  <text x="152" y="30" font-family="Space Grotesk, system-ui, sans-serif" font-size="25" font-weight="700" fill="url(#nlmLm)">LM</text>
+</svg>
+
+۳. اسپرایت آیکون‌ها (۲۸ آیکون)
+این بلوک را دقیقاً بعد از <body> در index.html بگذارید. چیزی رندر نمی‌شود؛ فقط تعریف می‌شود.
+
+<svg xmlns="http://www.w3.org/2000/svg" id="nlm-sprite" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+
+  <!-- + attach / new chat -->
+  <symbol id="nlm-plus" viewBox="0 0 24 24">
+    <path d="M12 5.9v12.2M5.9 12h12.2"/>
+  </symbol>
+
+  <!-- 🌐 web search -->
+  <symbol id="nlm-globe" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.2"/>
+    <path d="M3.8 12h16.4"/>
+    <path d="M12 3.8c2.5 2.6 3.9 5.3 3.9 8.2s-1.4 5.6-3.9 8.2c-2.5-2.6-3.9-5.3-3.9-8.2s1.4-5.6 3.9-8.2Z"/>
+    <circle cx="12" cy="3.8" r="1.4" fill="var(--accent)" stroke="none"/>
+  </symbol>
+
+  <!-- ✨ improve prompt -->
+  <symbol id="nlm-sparkle" viewBox="0 0 24 24">
+    <path d="M11 4.3c.95 3.4 2.4 4.85 5.8 5.8-3.4.95-4.85 2.4-5.8 5.8-.95-3.4-2.4-4.85-5.8-5.8 3.4-.95 4.85-2.4 5.8-5.8Z"/>
+    <path d="M17.6 14.9c.45 1.6 1.15 2.3 2.75 2.75-1.6.45-2.3 1.15-2.75 2.75-.45-1.6-1.15-2.3-2.75-2.75 1.6-.45 2.3-1.15 2.75-2.75Z" fill="var(--accent)" stroke="none"/>
+  </symbol>
+
+  <!-- ➤ send -->
+  <symbol id="nlm-send" viewBox="0 0 24 24">
+    <path d="M20.4 3.6 4.1 10.3a.62.62 0 0 0 .05 1.16l6.26 2.13 2.13 6.26a.62.62 0 0 0 1.16.05L20.4 3.6Z"/>
+    <path d="M20.4 3.6 10.4 13.6"/>
+    <circle cx="10.4" cy="13.6" r="1.3" fill="var(--accent)" stroke="none"/>
+  </symbol>
+
+  <!-- ■ stop -->
+  <symbol id="nlm-stop" viewBox="0 0 24 24">
+    <rect x="7.2" y="7.2" width="9.6" height="9.6" rx="2.8" fill="currentColor" stroke="none"/>
+  </symbol>
+
+  <!-- ◐ theme -->
+  <symbol id="nlm-theme" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.2"/>
+    <path d="M12 3.8a8.2 8.2 0 0 1 0 16.4Z" fill="currentColor" stroke="none"/>
+  </symbol>
+
+  <!-- ⚙ settings -->
+  <symbol id="nlm-settings" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="3.3"/>
+    <path d="M12 3.6v2.4M12 18v2.4M3.6 12h2.4M18 12h2.4M6.2 6.2l1.7 1.7M16.1 16.1l1.7 1.7M17.8 6.2l-1.7 1.7M7.9 16.1l-1.7 1.7"/>
+    <circle cx="12" cy="12" r="1.3" fill="var(--accent)" stroke="none"/>
+  </symbol>
+
+  <!-- 🎛️ app settings -->
+  <symbol id="nlm-sliders" viewBox="0 0 24 24">
+    <path d="M4 7.3h8.6M17.4 7.3H20M4 16.7h2.6M11.4 16.7H20"/>
+    <circle cx="15" cy="7.3" r="2.4"/>
+    <circle cx="9" cy="16.7" r="2.4" fill="var(--accent)" stroke="none"/>
+  </symbol>
+
+  <!-- 💬 chat settings -->
+  <symbol id="nlm-chat" viewBox="0 0 24 24">
+    <path d="M20.3 11.7a7.7 7.7 0 0 1-8.3 7.7 8.5 8.5 0 0 1-3.7-.9L4 20.3l1.8-4.3a8.5 8.5 0 0 1-.9-3.7 7.7 7.7 0 0 1 7.7-8.3h.5a7.7 7.7 0 0 1 7.2 7.2v.5Z"/>
+    <circle cx="9.2" cy="11.9" r="1.05" fill="var(--accent)" stroke="none"/>
+    <circle cx="12" cy="11.9" r="1.05" fill="var(--accent)" stroke="none"/>
+    <circle cx="14.8" cy="11.9" r="1.05" fill="var(--accent)" stroke="none"/>
+  </symbol>
+
+  <!-- 📌 pin -->
+  <symbol id="nlm-pin" viewBox="0 0 24 24">
+    <path d="M9.4 3.4h5.2l-.85 5.2 3.4 3.4a1.1 1.1 0 0 1-.78 1.88H7.63a1.1 1.1 0 0 1-.78-1.88l3.4-3.4L9.4 3.4Z"/>
+    <path d="M12 13.9v6.7"/>
+  </symbol>
+
+  <!-- 📌 pinned mark (filled) -->
+  <symbol id="nlm-pin-filled" viewBox="0 0 24 24">
+    <path d="M9.4 3.4h5.2l-.85 5.2 3.4 3.4a1.1 1.1 0 0 1-.78 1.88H7.63a1.1 1.1 0 0 1-.78-1.88l3.4-3.4L9.4 3.4Z" fill="var(--accent)" stroke="none"/>
+    <path d="M12 13.9v6.7" stroke="var(--accent)"/>
+  </symbol>
+
+  <!-- ⋯ more -->
+  <symbol id="nlm-more" viewBox="0 0 24 24">
+    <circle cx="5.6" cy="12" r="1.6" fill="currentColor" stroke="none"/>
+    <circle cx="12" cy="12" r="1.6" fill="var(--accent)" stroke="none"/>
+    <circle cx="18.4" cy="12" r="1.6" fill="currentColor" stroke="none"/>
+  </symbol>
+
+  <!-- 🖼️ attach image -->
+  <symbol id="nlm-image" viewBox="0 0 24 24">
+    <rect x="3.4" y="4.9" width="17.2" height="14.2" rx="3.2"/>
+    <path d="m4.2 17.2 4.3-4.3a2.1 2.1 0 0 1 2.97 0l4.9 4.9"/>
+    <path d="m13.9 15.4 1.5-1.5a2.1 2.1 0 0 1 2.97 0l1.9 1.9"/>
+    <circle cx="8.9" cy="9.6" r="1.5" fill="var(--accent)" stroke="none"/>
+  </symbol>
+
+  <!-- 📄 attach text file -->
+  <symbol id="nlm-file" viewBox="0 0 24 24">
+    <path d="M14.1 3.4H7.9A2.5 2.5 0 0 0 5.4 5.9v12.2a2.5 2.5 0 0 0 2.5 2.5h8.2a2.5 2.5 0 0 0 2.5-2.5V8.1l-4.5-4.7Z"/>
+    <path d="M14 3.5v4.7h4.6"/>
+    <path d="M8.9 13.4h6.2"/>
+    <path d="M8.9 16.6h4" stroke="var(--accent)"/>
+  </symbol>
+
+  <!-- × close / remove -->
+  <symbol id="nlm-close" viewBox="0 0 24 24">
+    <path d="M6.6 6.6 17.4 17.4M17.4 6.6 6.6 17.4"/>
+  </symbol>
+
+  <!-- copy -->
+  <symbol id="nlm-copy" viewBox="0 0 24 24">
+    <rect x="9.2" y="9.2" width="11" height="11" rx="2.6"/>
+    <path d="M6.4 14.8H5.6a2.4 2.4 0 0 1-2.4-2.4V5.6a2.4 2.4 0 0 1 2.4-2.4h6.8a2.4 2.4 0 0 1 2.4 2.4v.8"/>
+  </symbol>
+
+  <!-- edit -->
+  <symbol id="nlm-edit" viewBox="0 0 24 24">
+    <path d="M16.4 3.9a2.2 2.2 0 0 1 3.1 3.1L8.3 18.2l-4.1 1 1-4.1L16.4 3.9Z"/>
+    <path d="M12.6 20.4h7.6" stroke="var(--accent)"/>
+  </symbol>
+
+  <!-- regenerate -->
+  <symbol id="nlm-regen" viewBox="0 0 24 24">
+    <path d="M20.3 12a8.3 8.3 0 1 1-2.8-6.2"/>
+    <path d="M20.3 4v5.2h-5.2"/>
+  </symbol>
+
+  <!-- delete -->
+  <symbol id="nlm-trash" viewBox="0 0 24 24">
+    <path d="M4.6 6.6h14.8"/>
+    <path d="M9.2 6.6V5.1a1.7 1.7 0 0 1 1.7-1.7h2.2a1.7 1.7 0 0 1 1.7 1.7v1.5"/>
+    <path d="M17.6 6.6v12.3a1.8 1.8 0 0 1-1.8 1.8H8.2a1.8 1.8 0 0 1-1.8-1.8V6.6"/>
+    <path d="M10.4 10.6v5.8M13.6 10.6v5.8"/>
+  </symbol>
+
+  <!-- export / download -->
+  <symbol id="nlm-export" viewBox="0 0 24 24">
+    <path d="M12 3.6v10.6"/>
+    <path d="m7.8 10 4.2 4.2 4.2-4.2"/>
+    <path d="M4.4 16.4v2a2.2 2.2 0 0 0 2.2 2.2h10.8a2.2 2.2 0 0 0 2.2-2.2v-2"/>
+  </symbol>
+
+  <!-- import / upload -->
+  <symbol id="nlm-import" viewBox="0 0 24 24">
+    <path d="M12 14.2V3.6"/>
+    <path d="m7.8 7.8 4.2-4.2 4.2 4.2"/>
+    <path d="M4.4 16.4v2a2.2 2.2 0 0 0 2.2 2.2h10.8a2.2 2.2 0 0 0 2.2-2.2v-2"/>
+  </symbol>
+
+  <!-- sync -->
+  <symbol id="nlm-sync" viewBox="0 0 24 24">
+    <path d="M20.2 11.2a8.2 8.2 0 0 0-14-4.6L3.8 9"/>
+    <path d="M3.8 12.8a8.2 8.2 0 0 0 14 4.6l2.4-2.4"/>
+    <path d="M3.8 4.4V9h4.6M20.2 19.6V15h-4.6"/>
+  </symbol>
+
+  <!-- AI memory -->
+  <symbol id="nlm-memory" viewBox="0 0 24 24">
+    <rect x="6.4" y="6.4" width="11.2" height="11.2" rx="3"/>
+    <path d="M9.6 3.4v3M14.4 3.4v3M9.6 17.6v3M14.4 17.6v3M3.4 9.6h3M3.4 14.4h3M17.6 9.6h3M17.6 14.4h3"/>
+    <circle cx="12" cy="12" r="2.1" fill="var(--accent)" stroke="none"/>
+  </symbol>
+
+  <!-- search -->
+  <symbol id="nlm-search" viewBox="0 0 24 24">
+    <circle cx="10.8" cy="10.8" r="6.6"/>
+    <path d="m15.6 15.6 4.6 4.6"/>
+  </symbol>
+
+  <!-- check / saved -->
+  <symbol id="nlm-check" viewBox="0 0 24 24">
+    <path d="m4.8 12.6 4.6 4.6 9.8-10.4"/>
+  </symbol>
+
+  <!-- user avatar fallback -->
+  <symbol id="nlm-user" viewBox="0 0 24 24">
+    <circle cx="12" cy="8.4" r="3.9"/>
+    <path d="M4.6 20.4a7.4 7.4 0 0 1 14.8 0"/>
+  </symbol>
+
+  <!-- AI badge: neural node mark -->
+  <symbol id="nlm-node" viewBox="0 0 24 24">
+    <path d="M7.2 8.4 16.8 6M7.2 8.4l5 8.6M16.8 6l-4.6 11"/>
+    <circle cx="7.2" cy="8.4" r="2.2" fill="currentColor" stroke="none"/>
+    <circle cx="16.8" cy="6" r="2.2" fill="currentColor" stroke="none"/>
+    <circle cx="12.2" cy="17" r="2.2" fill="var(--accent)" stroke="none"/>
+  </symbol>
+
+  <!-- speed / tokens per second -->
+  <symbol id="nlm-bolt" viewBox="0 0 24 24">
+    <path d="M13.2 2.8 5.4 13.2h5.4l-.8 8 7.8-10.4h-5.4l.8-8Z"/>
+  </symbol>
+
+  <!-- benchmark dashboard -->
+  <symbol id="nlm-chart" viewBox="0 0 24 24">
+    <path d="M4.2 19.8h15.6"/>
+    <path d="M7.4 19.8v-5.6M12 19.8v-9.4M16.6 19.8v-7"/>
+    <circle cx="12" cy="10.4" r="1.4" fill="var(--accent)" stroke="none"/>
+  </symbol>
+
+  <!-- hardware / CPU -->
+  <symbol id="nlm-cpu" viewBox="0 0 24 24">
+    <rect x="6.4" y="6.4" width="11.2" height="11.2" rx="2.4"/>
+    <rect x="9.9" y="9.9" width="4.2" height="4.2" rx="1.2" stroke="var(--accent)"/>
+    <path d="M9.6 3.4v3M14.4 3.4v3M9.6 17.6v3M14.4 17.6v3M3.4 9.6h3M3.4 14.4h3M17.6 9.6h3M17.6 14.4h3"/>
+  </symbol>
+
+  <!-- model package -->
+  <symbol id="nlm-model" viewBox="0 0 24 24">
+    <path d="M12 3.2 20.4 7.6v8.8L12 20.8 3.6 16.4V7.6L12 3.2Z"/>
+    <path d="m3.6 7.6 8.4 4.4 8.4-4.4M12 12v8.8"/>
+    <circle cx="12" cy="12" r="1.3" fill="var(--accent)" stroke="none"/>
+  </symbol>
+
+</svg>
+
+ذخیره‌ی هر آیکون به‌صورت فایل جدا
+اگر فایل‌های مجزا می‌خواهید: هر <symbol> را بردارید، symbol را به svg تغییر دهید و این سه ویژگی را به آن اضافه کنید:
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"
+     fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <!-- paste symbol content here -->
+</svg>
+var(--accent) در فایل مستقل مقدار ندارد؛ آن را با #38bdf8 جایگزین کنید.
+
+۴. CSS
+این را به انتهای بلوک <style> اضافه کنید.
+
+/* ---- NimbleLM icon system ---- */
+.nlm-icon {
+  width: 20px; height: 20px;
+  display: block; flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s cubic-bezier(.2,.8,.2,1), opacity 0.2s;
+  pointer-events: none;
+}
+.icon-btn .nlm-icon { width: 20px; height: 20px; }
+.header-actions .nlm-icon { width: 18px; height: 18px; }
+.tool-btn .nlm-icon { width: 18px; height: 18px; }
+.btn .nlm-icon { width: 17px; height: 17px; stroke-width: 2; display: inline-block; vertical-align: -3px; margin-inline-end: 0.45rem; }
+.chat-item .chat-tools .nlm-icon { width: 14px; height: 14px; stroke-width: 2; }
+.chat-item .pin-mark .nlm-icon { width: 12px; height: 12px; }
+.msg-actions .nlm-icon { width: 13px; height: 13px; stroke-width: 2; }
+.plus-menu .nlm-icon,
+.chat-menu .nlm-icon { width: 17px; height: 17px; }
+.modal h2 .nlm-icon { width: 19px; height: 19px; }
+.modal-x .nlm-icon { width: 17px; height: 17px; stroke-width: 2.2; }
+.file-chip .remove .nlm-icon { width: 13px; height: 13px; stroke-width: 2.2; }
+.right h3 .nlm-icon { width: 14px; height: 14px; }
+
+/* micro-interactions */
+.icon-btn:hover .nlm-icon { transform: scale(1.08); }
+.icon-btn:active .nlm-icon { transform: scale(0.94); }
+.icon-btn.active .nlm-icon { stroke: #04121f; }
+.icon-btn.stop .nlm-icon,
+#sendBtn.stop .nlm-icon { stroke: #fff; fill: #fff; }
+.btn .nlm-icon { stroke: currentColor; }
+#polishBtn:hover .nlm-icon { transform: rotate(-8deg) scale(1.1); }
+#regenBtn:active .nlm-icon,
+.msg-actions button:active .nlm-icon { transform: rotate(-120deg); }
+@media (prefers-reduced-motion: reduce) { .nlm-icon { transition: none; } }
+
+/* brand logo as svg */
+.brand .logo, .empty-state .big-logo, .avatar.assistant img { display: block; }
+
+۵. جدول جایگزینی در index.html
+
+محل	گلیف فعلی	آیکون جدید
+#sendBtn	➤	nlm-send
+#sendBtn حالت استریم	■	nlm-stop
+#plusBtn	+	nlm-plus
+#webBtn	🌐	nlm-globe
+#polishBtn	✨	nlm-sparkle
+#themeBtn	◐	nlm-theme
+دکمه‌های ⚙ (هدر، سایدبار، عنوان مودال)	⚙	nlm-settings
+منوی + → Attach image	🖼️	nlm-image
+منوی + → Attach text file	📄	nlm-file
+منوی + → Chat settings	⚙️	nlm-chat
+منوی + → App settings	🎛️	nlm-sliders
+عنوان مودال Chat settings	💬	nlm-chat
+.modal-x و .file-chip .remove	×	nlm-close
+دکمه‌ی پین در لیست چت	📌	nlm-pin
+نشان چت پین‌شده	📌	nlm-pin-filled
+منوی چت	⋯	nlm-more
+اکشن کپی پیام	SVG قدیمی	nlm-copy
+اکشن ویرایش پیام	SVG قدیمی	nlm-edit
+اکشن تولید دوباره	SVG قدیمی	nlm-regen
+دکمه‌ی New chat	+	nlm-plus
+پنل AI memory	—	nlm-memory
+Export / Import	—	nlm-export / nlm-import
+پنل Sync	—	nlm-sync
+Clear memory	—	nlm-trash
+آواتار کاربر بدون نام	حرف اول	nlm-user
+نشان AI کنار نام دستیار	متن AI	nlm-node
+
+۶. تغییرات HTML
+نمونه‌ی دقیق برای نوار ورودی و هدر:
+
+<div class="input-bar">
+  <button class="icon-btn" id="plusBtn" title="Attach or settings" aria-haspopup="menu" onclick="togglePlusMenu()" aria-label="Attach">
+    <svg class="nlm-icon" aria-hidden="true"><use href="#nlm-plus"/></svg>
+  </button>
+  <button class="icon-btn tool-btn" id="webBtn" title="Web search" aria-pressed="false" onclick="toggleWebMode()" aria-label="Web search">
+    <svg class="nlm-icon" aria-hidden="true"><use href="#nlm-globe"/></svg>
+  </button>
+  <button class="icon-btn tool-btn" id="polishBtn" title="Improve prompt" onclick="polishPrompt()" aria-label="Improve prompt">
+    <svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sparkle"/></svg>
+  </button>
+  <textarea id="prompt" placeholder="Message NimbleLM…  (Enter to send, Shift+Enter for new line)" rows="1"></textarea>
+  <button class="icon-btn" id="sendBtn" title="Send" onclick="handleSendClick()" aria-label="Send">
+    <svg class="nlm-icon" aria-hidden="true"><use href="#nlm-send"/></svg>
+  </button>
+</div>
+
+<div class="brand">
+  <img class="logo" src="/logo-mark.svg" alt="NimbleLM logo">
+  <div class="brand-text"><strong>Nimble<span class="lm">LM</span></strong><span>small model <span class="lm">studio</span></span></div>
+</div>
+
+<div class="header-actions">
+  <button class="icon-btn" id="themeBtn" title="Toggle theme" onclick="toggleTheme()" aria-label="Toggle theme">
+    <svg class="nlm-icon" aria-hidden="true"><use href="#nlm-theme"/></svg>
+  </button>
+  <button class="icon-btn" title="Settings" onclick="openSettings()" aria-label="Settings">
+    <svg class="nlm-icon" aria-hidden="true"><use href="#nlm-settings"/></svg>
+  </button>
+</div>
+
+<div class="plus-menu" id="plusMenu">
+  <button onclick="document.getElementById('fileInput').click(); closePlusMenu();"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-image"/></svg> Attach image</button>
+  <button onclick="document.getElementById('docInput').click(); closePlusMenu();"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-file"/></svg> Attach text file</button>
+  <div class="sep"></div>
+  <button onclick="openChatSettings(); closePlusMenu();"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-chat"/></svg> Chat settings</button>
+  <button onclick="openSettings(); closePlusMenu();"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sliders"/></svg> App settings</button>
+</div>
+
+عنوان‌های مودال و دکمه‌ی بستن:
+<h2><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-settings"/></svg> Settings</h2>
+<button class="modal-x" onclick="closeSettings()" aria-label="Close settings"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-close"/></svg></button>
+
+فاوآیکون:
+<link rel="icon" type="image/svg+xml" href="/logo-mark.svg">
+<link rel="alternate icon" href="/favicon.png">
+
+۷. تغییرات JavaScript
+چون چند آیکون در JS ساخته می‌شوند، این تابع کمکی را بالای اسکریپت اضافه کنید:
+
+function icon(name, cls) {
+  return '<svg class="nlm-icon' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#' + name + '"/></svg>';
+}
+
+سپس این نقاط را عوض کنید:
+
+function updateSendButton(streaming) {
+  const btn = document.getElementById('sendBtn');
+  if (streaming) {
+    btn.innerHTML = icon('nlm-stop');
+    btn.classList.add('stop');
+    btn.title = 'Stop';
+    btn.setAttribute('aria-label', 'Stop');
+    btn.style.animation = 'pulseGlow 1.6s infinite';
+  } else {
+    btn.innerHTML = icon('nlm-send');
+    btn.classList.remove('stop');
+    btn.title = 'Send';
+    btn.setAttribute('aria-label', 'Send');
+    btn.style.animation = '';
+  }
+}
+
+// renderChatList(): pin mark + tools
+if (chat.pinned) {
+  const mark = document.createElement('span');
+  mark.className = 'pin-mark';
+  mark.innerHTML = icon('nlm-pin-filled');
+  mark.title = 'Pinned';
+  item.appendChild(mark);
+}
+const pin = document.createElement('button');
+pin.innerHTML = icon('nlm-pin');
+pin.title = chat.pinned ? 'Unpin chat' : 'Pin chat';
+pin.setAttribute('aria-label', pin.title);
+
+const more = document.createElement('button');
+more.innerHTML = icon('nlm-more');
+more.title = 'Chat menu';
+more.setAttribute('aria-label', 'Chat menu');
+
+// render(): message action icons
+const iconCopy  = icon('nlm-copy');
+const iconEdit  = icon('nlm-edit');
+const iconRegen = icon('nlm-regen');
+
+// render(): assistant avatar + user fallback
+if (m.role === 'assistant') {
+  const logo = document.createElement('img');
+  logo.src = '/logo-mark.svg';
+  logo.alt = '';
+  avatar.appendChild(logo);
+} else {
+  avatar.innerHTML = initial && initial !== 'Y' ? initial : icon('nlm-user');
+}
+
+// render(): AI badge becomes a node mark
+const badge = document.createElement('span');
+badge.className = 'ai-badge';
+badge.innerHTML = icon('nlm-node') + ' AI';
+badge.style.display = 'inline-flex';
+badge.style.alignItems = 'center';
+badge.style.gap = '0.2rem';
+
+// renderEmptyState(): svg logo
+wrap.innerHTML = '<img class="big-logo" src="/logo-mark.svg" alt="NimbleLM">';
+
+// renderFiles(): remove button
+const remove = document.createElement('button');
+remove.className = 'remove';
+remove.innerHTML = icon('nlm-close');
+remove.title = 'Remove';
+remove.setAttribute('aria-label', 'Remove file');
+
+// openChatMenu(): icons inside the menu
+const add = (label, fn, cls, ico) => {
+  const button = document.createElement('button');
+  button.innerHTML = (ico ? icon(ico) + ' ' : '') + label;
+  button.style.display = 'flex';
+  button.style.alignItems = 'center';
+  button.style.gap = '0.45rem';
+  button.onclick = () => { closeChatMenu(); fn(); };
+  if (cls) button.className = cls;
+  menu.appendChild(button);
+};
+add(chat.pinned ? 'Unpin' : 'Pin', () => togglePin(chat.id), '', 'nlm-pin');
+add('Rename', () => renameChat(chat.id), '', 'nlm-edit');
+add('Delete', () => deleteChat(chat.id), 'danger', 'nlm-trash');
+
+دکمه‌های متنی سایدبار و پنل راست:
+<button class="btn" onclick="newChat()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-plus"/></svg>New chat</button>
+<button class="btn secondary" onclick="openSettings()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sliders"/></svg>Settings</button>
+<h3><span style="display:inline-flex;align-items:center;gap:0.35rem"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-memory"/></svg>AI memory</span>
+  <span style="display:flex;gap:0.3rem;">
+    <button class="btn small secondary" onclick="refineMemory()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-sparkle"/></svg>Refine</button>
+    <button class="btn small danger" onclick="confirmClearMemory()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-trash"/></svg>Clear</button>
+  </span>
+</h3>
+<button class="btn small secondary" style="flex:1" onclick="exportData()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-export"/></svg>Export</button>
+<button class="btn small secondary" style="flex:1" onclick="document.getElementById('importFile').click()"><svg class="nlm-icon" aria-hidden="true"><use href="#nlm-import"/></svg>Import</button>
+
+۸. نکات فنی و تله‌ها
+• اسپرایت باید در همان سند باشد. <use href="#id"> فقط به آیدی داخل همان صفحه وصل می‌شود. اگر اسپرایت را فایل جدا کردید (/icons.svg#nlm-send) در فایل‌های file:// کار نمی‌کند و باید از سرور لود شود؛ چون NimbleLM آفلاین و لوکال اجرا می‌شود، inline امن‌تر است.
+• pointer-events: none روی .nlm-icon لازم است، وگرنه e.target.closest(...) در هندلر کلیک بیرونی منو و e.stopPropagation دکمه‌های داخل .chat-item رفتار غیرمنتظره می‌دهند.
+• دسترس‌پذیری: هر دکمه‌ی فقط-آیکون باید aria-label داشته باشد و خود SVG aria-hidden="true". قبلاً ایموجی نقش متن را بازی می‌کرد.
+• RTL: آیکون‌های جهت‌دار (nlm-send, nlm-export) در چیدمان فارسی قرینه نمی‌شوند چون نوار ورودی ثابت LTR است. اگر بعداً کل رابط را RTL کردید، فقط nlm-send را با [dir="rtl"] #sendBtn .nlm-icon { transform: scaleX(-1); } قرینه کنید.
+• ضخامت در سایز کوچک: زیر ۱۶ پیکسل، stroke-width را به ۲ ببرید تا خطوط محو نشوند (در CSS بالا برای .msg-actions و .chat-tools انجام شده).
+• حجم: اسپرایت کامل حدود ۶ کیلوبایت خام و زیر ۲ کیلوبایت بعد از gzip است؛ در مقابل حذف وابستگی به رندر ایموجی سیستم، معامله‌ی خوبی است.
+• تم روشن: چون همه‌چیز currentColor است، در حالت light خودکار تیره می‌شود. فقط nlm-stop و نیم‌ماه nlm-theme پر رنگ‌اند و با --text هماهنگ می‌مانند.
+
+۹. قدم‌های بعدی
+1. فایل logo-mark.svg (بخش ۲) را در ریشه‌ی پروژه ذخیره کنید و logo-mark.png را فقط برای alternate icon نگه دارید.
+2. بلوک اسپرایت بخش ۳ را بلافاصله بعد از <body> بچسبانید.
+3. CSS بخش ۴ را به انتهای <style> اضافه کنید.
+4. تابع icon() را اضافه و ۸ نقطه‌ی JS بخش ۷ را جایگزین کنید.
+5. HTML بخش ۶ را برای نوار ورودی، هدر، منوی +، مودال‌ها و سایدبار اعمال کنید.
+6. تست کنید: تم روشن/تیره، تغییر accent از Settings، عرض زیر ۸۲۰ پیکسل، و حالت استریم (آیکون stop).
+7. اگر لوگوی SVG را جایی لازم دارید که SVG پشتیبانی نمی‌شود (مثلاً برخی پیش‌نمایش‌های گیت‌هاب)، همان فایل را با ImageMagick در ۵۱۲ و ۱۰۲۴ پیکسل به PNG خروجی بگیرید: magick -background none logo-mark.svg -resize 1024x logo-mark@1024.png.

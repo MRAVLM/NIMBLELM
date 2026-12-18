@@ -25,6 +25,9 @@ class Engine(BaseModel):
         default_factory=dict,
         description="Engine-specific request fields, e.g. chat_template_kwargs.",
     )
+    timeout_s: float = Field(
+        default=120.0, gt=0, description="Per-request read timeout in seconds."
+    )
 
     @field_validator("base_url")
     @classmethod
@@ -50,6 +53,17 @@ class Scenario(BaseModel):
         gt=0,
         description="Requests per concurrency level. Defaults to max(4, 2 * concurrency).",
     )
+    prompts: list[str] = Field(
+        default_factory=list,
+        description="Fixed prompts, used in turn instead of the synthetic document.",
+    )
+
+    @field_validator("prompts")
+    @classmethod
+    def _non_empty_prompts(cls, value: list[str]) -> list[str]:
+        if any(not text.strip() for text in value):
+            raise ValueError("prompts must not be empty")
+        return value
 
     @field_validator("concurrency")
     @classmethod

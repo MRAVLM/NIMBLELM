@@ -1,0 +1,1 @@
+{"name": "UI audit", "slug": "ui-audit", "version": "0.1.0", "description": "Check labels, icons, contrast, and mobile layout.", "permissions": ["fs.read"], "required_tools": ["fs.list_dir", "fs.read_file"], "entrypoint": "SKILL.md"}

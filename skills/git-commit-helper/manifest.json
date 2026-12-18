@@ -1,0 +1,1 @@
+{"name": "Git commit helper", "slug": "git-commit-helper", "version": "0.1.0", "description": "Summarize diffs and draft commit messages.", "permissions": ["fs.read"], "required_tools": ["fs.list_dir", "fs.read_file"], "entrypoint": "SKILL.md"}

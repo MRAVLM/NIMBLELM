@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import yaml
 from pathlib import Path
+
+import yaml
 
 
 def load_suite(path: str) -> list[dict]:

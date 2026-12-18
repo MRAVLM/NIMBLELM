@@ -7,15 +7,14 @@ JSON suite has two that send identical prompts and differ only in decoding: free
 
 from __future__ import annotations
 
-import json
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from typing import Any, ClassVar
+from typing import Any
 
 from llm_evals.client import ChatRequest
 from llm_evals.reply import Reply
 from llm_evals.scoring import Score
-from llm_evals.scoring.choice import letters, score_choice
+from llm_evals.scoring.choice import score_choice
 from llm_evals.scoring.instructions import render_prompt, score_instructions
 from llm_evals.scoring.numeric import score_number
 from llm_evals.scoring.structured import score_json
@@ -31,7 +30,6 @@ from llm_evals.suite import (
     MathItem,
     MathSuite,
     Suite,
-    SuiteBase,
     ToolItem,
     ToolsSuite,
 )

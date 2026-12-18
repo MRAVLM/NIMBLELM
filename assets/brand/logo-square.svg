@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="NimbleLM">
+  <defs>
+    <linearGradient id="nlmBrandSq" x1="4" y1="44" x2="44" y2="4" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="0.45" stop-color="#38bdf8"/>
+      <stop offset="0.78" stop-color="#4f7cff"/>
+      <stop offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="13" fill="url(#nlmBrandSq)"/>
+  <polyline points="14,35 16.5,13 31.5,35 34,13"
+            fill="none" stroke="#06101f" stroke-width="5"
+            stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+  <circle cx="22" cy="18" r="1.9" fill="#06101f" opacity="0.92"/>
+</svg>

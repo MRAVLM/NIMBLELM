@@ -1,0 +1,150 @@
+{
+  "generated_at": "2026-12-09T13:43:25.341234+00:00",
+  "base_url": "http://127.0.0.1:8000",
+  "model": "persian",
+  "settings": {
+    "runs": 3,
+    "max_tokens": 8,
+    "temperature": 0.0,
+    "prompt": "Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip. Local inference keeps private data on the machine and avoids a network round trip."
+  },
+  "health": {
+    "status": "ok"
+  },
+  "models": [
+    {
+      "id": "ollama",
+      "object": "model",
+      "created": 0,
+      "owned_by": "ollama",
+      "label": "سریع · Qwen2.5 1.5B",
+      "upstream_model": "qwen2.5:1.5b-instruct",
+      "available": true
+    },
+    {
+      "id": "persian",
+      "object": "model",
+      "created": 0,
+      "owned_by": "ollama",
+      "label": "فارسی · Qwen2.5 3B",
+      "upstream_model": "qwen2.5:3b",
+      "available": true
+    },
+    {
+      "id": "qwen2.5vl",
+      "object": "model",
+      "created": 0,
+      "owned_by": "ollama",
+      "label": "تصویر · Qwen2.5-VL 3B",
+      "upstream_model": "qwen2.5vl:3b",
+      "available": false
+    },
+    {
+      "id": "balanced",
+      "object": "model",
+      "created": 0,
+      "owned_by": "ollama",
+      "label": "متعادل · Qwen3 1.7B",
+      "upstream_model": "qwen3:1.7b",
+      "available": false
+    },
+    {
+      "id": "multilingual",
+      "object": "model",
+      "created": 0,
+      "owned_by": "ollama",
+      "label": "چندزبانه · Llama 3.2 3B",
+      "upstream_model": "llama3.2:3b",
+      "available": false
+    }
+  ],
+  "ollama_loaded": [
+    {
+      "name": "qwen2.5:3b",
+      "size_gb": 2.01,
+      "vram_gb": 2.01,
+      "expires_at": "2026-12-09T17:43:25.3277598+03:30"
+    }
+  ],
+  "warmup": {
+    "ttft_s": 0.1528,
+    "total_s": 0.215,
+    "decode_s": 0.0354,
+    "completion_tokens": 3,
+    "chunks": 2,
+    "tokens_per_s": 56.51,
+    "preview": "Ready."
+  },
+  "stream": {
+    "runs": [
+      {
+        "ttft_s": 0.269,
+        "total_s": 0.3568,
+        "decode_s": 0.087,
+        "completion_tokens": 8,
+        "chunks": 8,
+        "tokens_per_s": 80.43,
+        "preview": "I understand that you've repeated the phrase",
+        "run": 1
+      },
+      {
+        "ttft_s": 0.1085,
+        "total_s": 0.19,
+        "decode_s": 0.0795,
+        "completion_tokens": 8,
+        "chunks": 8,
+        "tokens_per_s": 88.06,
+        "preview": "I understand that you've repeated a statement",
+        "run": 2
+      },
+      {
+        "ttft_s": 0.0748,
+        "total_s": 0.155,
+        "decode_s": 0.0793,
+        "completion_tokens": 8,
+        "chunks": 8,
+        "tokens_per_s": 88.29,
+        "preview": "I understand you've provided a repetitive string",
+        "run": 3
+      }
+    ],
+    "ttft_s": {
+      "p50": 0.1085,
+      "p95": 0.269,
+      "mean": 0.1508,
+      "min": 0.0748,
+      "max": 0.269
+    },
+    "total_s": {
+      "p50": 0.19,
+      "p95": 0.3568,
+      "mean": 0.2339,
+      "min": 0.155,
+      "max": 0.3568
+    },
+    "tokens_per_s": {
+      "p50": 88.06,
+      "p95": 88.29,
+      "mean": 85.5933,
+      "min": 80.43,
+      "max": 88.29
+    }
+  },
+  "cache": {
+    "miss_s": 0.1124,
+    "hit_s": 0.0028,
+    "statuses": [
+      "MISS",
+      "HIT"
+    ],
+    "speedup": 40.14
+  },
+  "gateway_cache": {
+    "hits": 5,
+    "misses": 13,
+    "stores": 13,
+    "entries": 12,
+    "ttl_s": 300.0,
+    "max_entries": 128
+  }
+}

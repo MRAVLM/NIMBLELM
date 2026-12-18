@@ -1,0 +1,1 @@
+{"name": "Bug fix workflow", "slug": "bug-fix-workflow", "version": "0.1.0", "description": "Reproduce, patch, and test a bug.", "permissions": ["fs.read", "fs.write", "terminal.run"], "required_tools": ["fs.search_text", "code.apply_patch", "terminal.run"], "entrypoint": "SKILL.md"}

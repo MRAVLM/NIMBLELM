@@ -1,0 +1,1 @@
+{"name": "Repo analyzer", "slug": "repo-analyzer", "version": "0.1.0", "description": "Analyze a repository structure and report risks.", "permissions": ["fs.read"], "required_tools": ["fs.list_dir", "fs.search_text", "fs.read_file"], "entrypoint": "SKILL.md"}

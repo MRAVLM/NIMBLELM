@@ -1,0 +1,150 @@
+{
+  "generated_at": "2026-12-09T13:39:46.663429+00:00",
+  "base_url": "http://127.0.0.1:8000",
+  "model": "persian",
+  "settings": {
+    "runs": 3,
+    "max_tokens": 64,
+    "temperature": 0.0,
+    "prompt": "Explain in one short sentence why a local model is useful."
+  },
+  "health": {
+    "status": "ok"
+  },
+  "models": [
+    {
+      "id": "ollama",
+      "object": "model",
+      "created": 0,
+      "owned_by": "ollama",
+      "label": "سریع · Qwen2.5 1.5B",
+      "upstream_model": "qwen2.5:1.5b-instruct",
+      "available": true
+    },
+    {
+      "id": "persian",
+      "object": "model",
+      "created": 0,
+      "owned_by": "ollama",
+      "label": "فارسی · Qwen2.5 3B",
+      "upstream_model": "qwen2.5:3b",
+      "available": true
+    },
+    {
+      "id": "qwen2.5vl",
+      "object": "model",
+      "created": 0,
+      "owned_by": "ollama",
+      "label": "تصویر · Qwen2.5-VL 3B",
+      "upstream_model": "qwen2.5vl:3b",
+      "available": false
+    },
+    {
+      "id": "balanced",
+      "object": "model",
+      "created": 0,
+      "owned_by": "ollama",
+      "label": "متعادل · Qwen3 1.7B",
+      "upstream_model": "qwen3:1.7b",
+      "available": false
+    },
+    {
+      "id": "multilingual",
+      "object": "model",
+      "created": 0,
+      "owned_by": "ollama",
+      "label": "چندزبانه · Llama 3.2 3B",
+      "upstream_model": "llama3.2:3b",
+      "available": false
+    }
+  ],
+  "ollama_loaded": [
+    {
+      "name": "qwen2.5:3b",
+      "size_gb": 2.01,
+      "vram_gb": 2.01,
+      "expires_at": "2026-12-09T17:39:46.6438343+03:30"
+    }
+  ],
+  "warmup": {
+    "ttft_s": 0.1211,
+    "total_s": 0.1653,
+    "decode_s": 0.0243,
+    "completion_tokens": 3,
+    "chunks": 2,
+    "tokens_per_s": 82.3,
+    "preview": "Ready."
+  },
+  "stream": {
+    "runs": [
+      {
+        "ttft_s": 0.1946,
+        "total_s": 0.5185,
+        "decode_s": 0.3092,
+        "completion_tokens": 25,
+        "chunks": 24,
+        "tokens_per_s": 77.61,
+        "preview": "A local model can provide more accurate predictions by leveraging data specific to the local area, potentially outperforming global models.",
+        "run": 1
+      },
+      {
+        "ttft_s": 0.0745,
+        "total_s": 0.333,
+        "decode_s": 0.2449,
+        "completion_tokens": 22,
+        "chunks": 21,
+        "tokens_per_s": 85.73,
+        "preview": "A local model can provide more accurate and personalized predictions by leveraging data specific to the local area or context.",
+        "run": 2
+      },
+      {
+        "ttft_s": 0.0691,
+        "total_s": 0.3266,
+        "decode_s": 0.2459,
+        "completion_tokens": 22,
+        "chunks": 21,
+        "tokens_per_s": 85.39,
+        "preview": "A local model can provide more accurate and personalized predictions by leveraging data specific to the local area or context.",
+        "run": 3
+      }
+    ],
+    "ttft_s": {
+      "p50": 0.0745,
+      "p95": 0.1946,
+      "mean": 0.1127,
+      "min": 0.0691,
+      "max": 0.1946
+    },
+    "total_s": {
+      "p50": 0.333,
+      "p95": 0.5185,
+      "mean": 0.3927,
+      "min": 0.3266,
+      "max": 0.5185
+    },
+    "tokens_per_s": {
+      "p50": 85.39,
+      "p95": 85.73,
+      "mean": 82.91,
+      "min": 77.61,
+      "max": 85.73
+    }
+  },
+  "cache": {
+    "miss_s": 0.1008,
+    "hit_s": 0.0111,
+    "statuses": [
+      "MISS",
+      "HIT"
+    ],
+    "speedup": 9.08
+  },
+  "gateway_cache": {
+    "hits": 4,
+    "misses": 12,
+    "stores": 12,
+    "entries": 11,
+    "ttl_s": 300.0,
+    "max_entries": 128
+  }
+}

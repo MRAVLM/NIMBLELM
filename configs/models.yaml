@@ -1,0 +1,41 @@
+models:
+  - id: qwen2.5:3b
+    display_name: Persian · Qwen2.5 3B
+    family: qwen2.5
+    params_b: 3.0
+    layers: 36
+    num_kv_heads: 4
+    head_dim: 128
+    context_native: 32768
+    context_safe: 4096
+    license_spdx: Apache-2.0
+    draft_model: qwen2.5:0.5b
+    backends: [ollama, llama.cpp]
+    capabilities: {text: true, json: true, tools: false, vision: false}
+    persian_score: 0.8
+  - id: qwen2.5:1.5b-instruct
+    display_name: Fast · Qwen2.5 1.5B
+    family: qwen2.5
+    params_b: 1.5
+    layers: 28
+    num_kv_heads: 4
+    head_dim: 128
+    context_native: 32768
+    context_safe: 4096
+    license_spdx: Apache-2.0
+    draft_model: qwen2.5:0.5b
+    backends: [ollama, llama.cpp]
+    capabilities: {text: true, json: true, tools: false}
+    persian_score: 0.7
+  - id: qwen2.5:0.5b
+    display_name: Draft · Qwen2.5 0.5B
+    family: qwen2.5
+    params_b: 0.5
+    layers: 24
+    num_kv_heads: 2
+    head_dim: 64
+    context_native: 32768
+    context_safe: 4096
+    license_spdx: Apache-2.0
+    backends: [ollama, llama.cpp]
+    capabilities: {text: true}

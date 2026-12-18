@@ -1,0 +1,1 @@
+{"name": "Test generator", "slug": "test-generator", "version": "0.1.0", "description": "Write small tests for changed logic.", "permissions": ["fs.read"], "required_tools": ["fs.list_dir", "fs.read_file"], "entrypoint": "SKILL.md"}

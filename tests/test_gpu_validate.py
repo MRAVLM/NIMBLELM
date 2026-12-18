@@ -39,7 +39,8 @@ def test_gpu_recommend():
 def test_gpu_optimize():
     hw = _gpu_profile()
     cfg = optimize("qwen3-4b", hw)
-    assert cfg.speculative is True
+    # A GPU alone does not imply a compatible, faster draft model.
+    assert cfg.speculative is False
     assert cfg.ctx >= 4096
     flags = to_llama_cpp_flags(cfg)
     assert "--flash-attn" in flags

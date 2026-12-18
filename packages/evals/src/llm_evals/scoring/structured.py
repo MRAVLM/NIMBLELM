@@ -12,7 +12,4 @@ def score_structured(pred: str, schema: dict) -> bool:
         return False
     if not isinstance(obj, dict):
         return False
-    for k in schema.get("required", []):
-        if k not in obj:
-            return False
-    return True
+    return all(k in obj for k in schema.get("required", []))

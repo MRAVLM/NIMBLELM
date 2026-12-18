@@ -1,0 +1,93 @@
+# Normal mode against optimized mode for the same Qwen2.5 3B weights.
+#
+#   ollama        plain Ollama server, default flags            (normal)
+#   llama-tuned   llama-server, flash attention + q8_0 KV cache (server tuning only)
+#   llama-spec    tuned llama-server + Qwen2.5 1.5B draft model (full optimization)
+#   gateway       the NimbleLM gateway in front of llama-spec  (end to end)
+#
+# Run one engine at a time so only one model set uses the GPU:
+#   python -m llm_bench run -c configs/bench-nimblelm.yaml -e ollama --tag normal
+
+engines:
+  llama-tuned8091:
+    base_url: http://127.0.0.1:8091/v1
+    model: qwen2.5-3b
+    label: Tuned direct CUDA 8091 - locked clocks, fa, ctx2048
+  llama-direct:
+    base_url: http://127.0.0.1:8094/v1
+    model: qwen2.5-3b
+    label: Direct CUDA - no Ollama layer
+  ollama-fast:
+    base_url: http://127.0.0.1:11437/v1
+    model: qwen2.5:3b
+    label: Fast - Ollama flash-attn q8_0 KV 2 slots
+  ollama:
+    base_url: http://127.0.0.1:11434/v1
+    model: qwen2.5:3b
+    label: Normal - Ollama defaults
+  ollama-parallel:
+    base_url: http://127.0.0.1:11436/v1
+    model: qwen2.5:3b
+    label: Ollama with 2 slots
+  llama-tuned:
+    base_url: http://127.0.0.1:8091/v1
+    model: qwen2.5-3b
+    label: Optimized server - flash attention + q8_0 KV
+  llama-spec:
+    base_url: http://127.0.0.1:8090/v1
+    model: qwen2.5-3b
+    label: Optimized - tuned server + draft model
+  gateway:
+    base_url: http://127.0.0.1:8018/v1
+    model: persian
+    label: Optimized - through the NimbleLM gateway
+
+scenarios:
+  chat:
+    description: Normal chat answers, 160 token cap
+    prompt_words: 40
+    max_tokens: 160
+    requests_per_level: 6
+    concurrency: [1]
+    prompts:
+      - "Explain in four short sentences how a CPU cache works."
+      - "Write a Python function that returns the three most common words in a text. Add a short docstring."
+      - "یک توضیح چهار جمله‌ای بده: تفاوت حافظه RAM و SSD چیست؟"
+      - "List five practical tips to make a local LLM answer faster. One line for each tip."
+      - "Explain the trade-off between quantization and answer quality for a 3B model in four sentences."
+      - "What is the difference between a process and a thread? Answer in four short sentences."
+
+  decode:
+    description: Long answers, 400 token cap
+    prompt_words: 40
+    max_tokens: 400
+    requests_per_level: 6
+    concurrency: [1]
+    prompts:
+      - "Write a clear guide with headings on how to profile a slow Python web endpoint. At least 250 words."
+      - "Explain how attention works in a transformer, step by step, in at least 250 words."
+      - "یک راهنمای کامل بنویس: چطور یک مدل محلی را روی کارت گرافیک ۸ گیگابایتی اجرا کنیم؟ حداقل ۲۵۰ کلمه."
+      - "Describe a full release checklist for shipping a desktop app update. At least 250 words."
+      - "Compare SQLite, PostgreSQL and DuckDB for a small analytics app in at least 250 words."
+      - "Write a detailed code review checklist for a pull request that changes a payment flow. At least 250 words."
+
+  chat2:
+    description: Two clients at the same time
+    prompt_words: 40
+    max_tokens: 160
+    requests_per_level: 6
+    concurrency: [2]
+    prompts:
+      - "Explain in four short sentences how a CPU cache works."
+      - "Write a Python function that returns the three most common words in a text. Add a short docstring."
+      - "یک توضیح چهار جمله‌ای بده: تفاوت حافظه RAM و SSD چیست؟"
+      - "List five practical tips to make a local LLM answer faster. One line for each tip."
+      - "Explain the trade-off between quantization and answer quality for a 3B model in four sentences."
+      - "What is the difference between a process and a thread? Answer in four short sentences."
+
+  prefill:
+    description: Long prompt, short answer
+    prompt_words: 400
+    max_tokens: 48
+    requests_per_level: 4
+    concurrency: [1]

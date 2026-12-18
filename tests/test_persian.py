@@ -12,7 +12,7 @@ def test_normalize_arabic_to_persian():
 
 
 def test_normalize_collapses_spaces():
-    assert normalize("سلام   دنيا") == "سلام دنيا"
+    assert normalize("سلام   دنيا") == "سلام دنیا"
 
 
 def test_has_persian():

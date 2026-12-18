@@ -1,0 +1,9 @@
+prompt_improver:
+  default_mode: balanced
+  modes: [off, conservative, balanced, aggressive, coding_agent, persian_clarity, multilingual]
+  skip_short: true
+  min_chars: 12
+  notes:
+    - Keep the user-visible prompt unchanged.
+    - Send the optimized prompt only to the model.
+    - Store user_visible_prompt and internal_optimized_prompt in metadata.

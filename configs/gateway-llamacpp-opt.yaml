@@ -1,0 +1,32 @@
+# Optimized NimbleLM gateway.
+# Pair it with the tuned llama-server (flash attention, q8_0 KV cache, 2 slots):
+#   llama-server -m <qwen2.5-3b.gguf> -c 4096 -b 1024 -ub 1024 -np 2 -t 6 \
+#     -fa on -ctk q8_0 -ctv q8_0 --jinja --spec-type ngram-mod --port 8091
+#
+#   python -m llm_gateway -c configs/gateway-llamacpp-opt.yaml --port 8018 --ui-dir ui/dist
+
+default_backend: persian
+
+max_context_chars: 12000
+cache_ttl_s: 300
+cache_max_entries: 128
+warmup: true
+warmup_all: false
+auto_improve: true
+improve_profile: balanced
+
+backends:
+  persian:
+    label: بهینه · Qwen2.5 3B (llama-server)
+    engine: llamacpp
+    base_url: http://127.0.0.1:8091/v1
+    model: qwen2.5-3b
+    max_concurrency: 2
+    max_queue: 4
+    queue_timeout_s: 30.0
+    keep_alive: 30m
+    options:
+      num_ctx: 4096
+      num_batch: 1024
+      num_thread: 6
+    fallbacks: []

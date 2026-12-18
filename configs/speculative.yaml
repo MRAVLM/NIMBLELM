@@ -1,0 +1,12 @@
+speculative:
+  default_mode: auto
+  min_acceptance: 0.7
+  draft_candidates:
+    qwen2.5:
+      - qwen2.5:0.5b
+    qwen3:
+      - qwen3-0.6b
+  rules:
+    - Use a draft only when it is pulled and its family matches the main model.
+    - Benchmark baseline and speculative TPOT before this is enabled by default.
+    - Disable automatically when acceptance stays below the threshold.

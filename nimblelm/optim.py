@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import math
-from typing import Sequence
+from collections.abc import Sequence
+from functools import lru_cache
 
 try:
     import nimblelm_core as _core
@@ -59,7 +60,7 @@ def dot(a: Sequence[float], b: Sequence[float]) -> float:
         return float(_core.dot(list(a), list(b)))
     if _HAS_NUMPY:
         return float(np.dot(a, b))
-    return float(sum(x * y for x, y in zip(a, b)))
+    return float(sum(x * y for x, y in zip(a, b, strict=False)))
 
 
 def norm(v: Sequence[float]) -> float:
@@ -90,18 +91,11 @@ def argmax(xs: Sequence[float]) -> int:
     return best_i
 
 
+@lru_cache(maxsize=1024)
 def cached_normalize(text: str) -> str:
-    # simple cache via dict on function
-    cache = cached_normalize._cache  # type: ignore[attr-defined]
-    if text in cache:
-        return cache[text]
     from .persian import normalize
 
-    out = normalize(text)
-    cache[text] = out
-    return out
-
-cached_normalize._cache = {}  # type: ignore[attr-defined]
+    return normalize(text)
 
 
 def batch_normalize(texts: list[str]) -> list[str]:
