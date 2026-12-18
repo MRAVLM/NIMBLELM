@@ -242,10 +242,15 @@ class Gateway:
         # Try the requested backend, then its fallbacks. Only failures that happen before
         # any token is sent are retried, so a client never sees two half-answers.
         failure: Response | None = None
-        for name in [model_id, *backend.fallbacks]:
+        for index, name in enumerate([model_id, *backend.fallbacks]):
             if failure is not None:
                 self.metrics.fallbacks.labels(model_id, name).inc()
-            result = await self._try_backend(name, body, started, key, trimmed)
+            # With a fallback available, one refused connect is enough to move on.
+            # A second try only doubles the outage latency on Windows (~2s each).
+            retry_connect = not (index == 0 and backend.fallbacks)
+            result = await self._try_backend(
+                name, body, started, key, trimmed, retry_connect=retry_connect
+            )
             if not isinstance(result, _Retryable):
                 return result
             failure = result.response
@@ -296,6 +301,8 @@ class Gateway:
         started: float,
         key: str | None = None,
         trimmed: bool = False,
+        *,
+        retry_connect: bool = True,
     ) -> Response | _Retryable:
         backend = self.config.backends[name]
         slot = await self.admissions[name].acquire()
@@ -346,7 +353,7 @@ class Gateway:
                 timeout=httpx.Timeout(600.0, connect=backend.connect_timeout_s),
             )
             try:
-                upstream = await self._send(request)
+                upstream = await self._send(request, retry=retry_connect)
             except httpx.HTTPError as exc:
                 self.metrics.requests.labels(name, "upstream_unavailable").inc()
                 return _Retryable(
@@ -443,15 +450,19 @@ class Gateway:
             if not streaming_started:
                 slot.release()
 
-    async def _send(self, request: httpx.Request) -> httpx.Response:
+    async def _send(self, request: httpx.Request, *, retry: bool = True) -> httpx.Response:
         """Send a request, retrying once if the connection could not be established.
 
         A connect failure means the engine never saw the request, so the retry cannot
         duplicate work. Under heavy load Docker Desktop can take seconds to connect.
+        When a fallback is configured the caller disables the retry, so a refused
+        primary fails over at once instead of waiting for a second connect timeout.
         """
         try:
             return await self.client.send(request, stream=True)
         except (httpx.ConnectError, httpx.ConnectTimeout):
+            if not retry:
+                raise
             return await self.client.send(request, stream=True)
 
     async def _relay(

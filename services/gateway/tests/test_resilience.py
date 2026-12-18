@@ -58,6 +58,25 @@ async def test_fallback_on_unreachable_primary() -> None:
     assert response.headers["x-backend"] == "backup"
 
 
+async def test_fallback_skips_primary_connect_retry_when_configured() -> None:
+    attempts = 0
+
+    def route(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        if "primary" in str(request.url):
+            attempts += 1
+            raise httpx.ConnectError("refused", request=request)
+        return FakeServer(tokens=2, host="backup").handler(request)
+
+    app = create_app(make_config(fallbacks=["backup"]), transport=httpx.MockTransport(route))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://gw") as c:
+        response = await c.post("/v1/chat/completions", json={"model": "primary", "stream": True})
+
+    assert response.status_code == 200
+    assert response.headers["x-backend"] == "backup"
+    assert attempts == 1
+
+
 async def test_fallback_header_and_model_reflect_actual_backend() -> None:
     def route(request: httpx.Request) -> httpx.Response:
         if "primary" in str(request.url):

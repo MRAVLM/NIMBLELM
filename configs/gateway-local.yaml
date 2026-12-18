@@ -31,7 +31,8 @@ backends:
     max_concurrency: 1
     max_queue: 4
     queue_timeout_s: 60
-    fallbacks: []  # Never silently swap to a weaker model.
+    # Same 3B weights on the direct server keep chat working if Ollama is down.
+    fallbacks: [optimized]
 
   # Small and fast. Lower quality; use it only when speed matters more.
   fast:
@@ -51,7 +52,8 @@ backends:
     max_concurrency: 1
     max_queue: 4
     queue_timeout_s: 60
-    fallbacks: []
+    # If Ollama is down, the 3B server is a stronger fallback, not a weaker one.
+    fallbacks: [optimized]
 
   # Optimized path: the same 3B weights on a direct llama-server (port 8091).
   # Start it with scripts/serve-inference.ps1 -Model qwen2.5:3b -Port 8091.
@@ -76,4 +78,5 @@ backends:
       top_p: 0.85
       top_k: 20
       min_p: 0.05
-    fallbacks: []
+    # Same 3B weights via Ollama keep chat working if the direct server is down.
+    fallbacks: [local]

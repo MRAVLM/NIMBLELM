@@ -166,7 +166,9 @@ def test_local_config_does_not_change_reasoning_or_sampling() -> None:
     cfg = GatewayConfig.load(Path(__file__).resolve().parents[3] / "configs" / "gateway-local.yaml")
     assert cfg.max_context_chars == 0
     assert cfg.backends["local"].ollama_native
-    assert cfg.backends["local"].fallbacks == []
+    # Failover must keep the same weights/quality; local only falls back to optimized.
+    assert cfg.backends["local"].fallbacks == ["optimized"]
+    assert cfg.backends["optimized"].model == cfg.backends["local"].model
     assert "temperature" not in cfg.backends["local"].options
 
 
