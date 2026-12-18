@@ -1,4 +1,7 @@
-import json, urllib.request, sys
+import json
+import sys
+import urllib.request
+
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8091
 QS = [("Dune", "Who wrote the novel Dune? Answer in one short sentence.", ["herbert"]),
       ("2+3*4", "What is 2 + 3 * 4? Answer with only the number.", ["14"]),

@@ -25,7 +25,8 @@ Notes
     repeat_penalty 1.1.
   - The new arm uses CHAT_CAP (128), the same chat cap the UI ships.
   - Ollama models are unloaded (keep_alive 0) before a block, so they never take
-    VRAM from the llama-server mid-run.
+    VRAM from the llama-server mid-run. A finally block loads the 1.5B fast
+    model back with its 24h keep-alive, so a run or Ctrl+C leaves it warm.
 """
 from __future__ import annotations
 
@@ -118,9 +119,19 @@ def good(text: str, keys: list[str]) -> bool:
     return all(k in text for k in keys) and not FOREIGN.search(text)
 
 
+FAST_MODEL = "qwen2.5:1.5b-instruct"
+FAST_KEEP_ALIVE = "24h"
+# Must match configs/gateway-local.yaml for the fast backend, or Ollama reloads
+# the model on the next request with a different context size.
+FAST_OPTIONS = {"num_ctx": 8192, "num_batch": 512, "num_thread": 6}
+_UNLOADED_OLLAMA = False
+
+
 def unload_ollama() -> None:
     """Unload Ollama models so they do not take VRAM from the llama-server."""
-    for model in ("qwen2.5:3b", "qwen2.5:1.5b-instruct"):
+    global _UNLOADED_OLLAMA
+    _UNLOADED_OLLAMA = True
+    for model in ("qwen2.5:3b", FAST_MODEL):
         body = json.dumps({"model": model, "keep_alive": 0}).encode()
         request = urllib.request.Request("http://127.0.0.1:11434/api/generate", data=body,
                                          headers={"Content-Type": "application/json"})
@@ -130,6 +141,25 @@ def unload_ollama() -> None:
         except OSError as exc:  # unloading is best effort
             print(f"unload {model} skipped: {exc}", flush=True)
     time.sleep(2)
+
+
+def restore_fast_model() -> None:
+    """Load the fast model back after a bench run, even on Ctrl+C."""
+    if not _UNLOADED_OLLAMA:
+        return
+    body = json.dumps({
+        "model": FAST_MODEL,
+        "messages": [],
+        "keep_alive": FAST_KEEP_ALIVE,
+        "options": FAST_OPTIONS,
+    }).encode()
+    request = urllib.request.Request("http://127.0.0.1:11434/api/chat", data=body,
+                                     headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=60):
+            pass
+    except OSError as exc:  # restore is best effort
+        print(f"restore {FAST_MODEL} skipped: {exc}", flush=True)
 
 
 class Arm:
@@ -329,7 +359,10 @@ def main() -> None:
     p.set_defaults(func=cmd_server)
 
     args = parser.parse_args()
-    args.func(args)
+    try:
+        args.func(args)
+    finally:
+        restore_fast_model()
 
 
 if __name__ == "__main__":

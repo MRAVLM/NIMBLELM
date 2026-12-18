@@ -50,10 +50,10 @@ def main(
 
 @app.command()
 def run(
-    config: Path = typer.Option(..., "-c", "--config", exists=True, dir_okay=False),
+    config: Path = typer.Option(..., "-c", "--config", exists=True, dir_okay=False),  # noqa: B008
     engine: str | None = typer.Option(None, "-e", "--engine"),
     tag: str = typer.Option("", "--tag"),
-    output_dir: Path = typer.Option(Path("benchmarks/results"), "--output-dir"),
+    output_dir: Path = typer.Option(Path("benchmarks/results"), "--output-dir"),  # noqa: B008
     fail_on_error: bool = typer.Option(False, "--fail-on-error"),
 ) -> None:
     """Run the configured scenarios and write JSON and Markdown results."""
@@ -89,7 +89,7 @@ def run(
 
 @app.command()
 def probe(
-    config: Path = typer.Option(..., "-c", "--config", exists=True, dir_okay=False),
+    config: Path = typer.Option(..., "-c", "--config", exists=True, dir_okay=False),  # noqa: B008
 ) -> None:
     """Print the configured engines and their model ids."""
     bench = BenchConfig.load(config)
@@ -99,9 +99,9 @@ def probe(
 
 @app.command()
 def report(
-    files: list[Path] = typer.Argument(..., exists=True, dir_okay=False),
+    files: list[Path] = typer.Argument(..., exists=True, dir_okay=False),  # noqa: B008
     format: str = typer.Option("markdown", "--format"),
-    output: Path | None = typer.Option(None, "--output"),
+    output: Path | None = typer.Option(None, "--output"),  # noqa: B008
 ) -> None:
     """Render one or more result files as Markdown."""
     if format != "markdown":

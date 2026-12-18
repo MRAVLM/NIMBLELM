@@ -16,7 +16,6 @@ Usage
 from __future__ import annotations
 
 import argparse
-import re
 import statistics
 import sys
 import threading

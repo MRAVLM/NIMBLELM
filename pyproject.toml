@@ -44,6 +44,9 @@ dev = [
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+# packages/evals ships tests for a planned API only (the package is stubs);
+# pytest already excludes them, so lint should not read broken stub syntax.
+extend-exclude = ["packages/evals/tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PT", "C4", "PTH"]
