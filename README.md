@@ -6,7 +6,7 @@ Built on a foundation of local-llm-platform patterns. No from-scratch foundation
 training; evaluates open weights (Qwen3, SmolLM2) and documents selection.
 
 <p align="center">
-  <img src="ui/LOGO-NIMBLELM.png" alt="NimbleLM logo" width="120">
+  <img src="assets/brand/logo-mark.svg" alt="NimbleLM logo" width="110">
 </p>
 
 ## GitHub repository
@@ -15,45 +15,10 @@ Repo: [MRAVLM/NIMBLELM](https://github.com/MRAVLM/NIMBLELM)
 
 ![NimbleLM repo chart](assets/github-repo-chart.svg)
 
-The chart shows the language share of the default branch, from live GitHub data.
-
-![Animated NimbleLM repo chart](assets/github-repo-chart-animated.svg)
-
-The bars grow from 0 to their share in a loop.
-
-### Snapshot
-
-- Total commits: 85
-- Stars: 1
-- Forks: 0
-- Watchers: 1
-- Open issues: 0
-- Open pull requests: 0
-- Contributors: 1 (MRAVLM, 85 contributions)
-
-### Languages
-
-| Language | Share |
-| --- | --- |
-| Python | 78% |
-| HTML | 17% |
-| PowerShell | 3% |
-| Shell | 2% |
-| Rust | 1% |
-| Jinja | 0% |
-| Makefile | 0% |
-
-### Benchmark
-
-Numbers are quoted from the llama.cpp/Ollama tuning findings in [inference/README.md](inference/README.md):
-
-| Setup | Throughput |
-| --- | --- |
-| Qwen3.5-35B-A3B, single-user decode (MoE offloading) | 62–69 tok/s |
-| Qwen3.5-35B-A3B, static layer split | 31 tok/s |
-| Qwen3.5 via Ollama 0.40.21, 4 users | 285 tok/s |
-| Qwen3.5 serialized, Ollama 0.40.12 | 35 tok/s |
-| Qwen3.5 with KV quantized, 8 users | 489.5 tok/s |
+- **85 commits** total
+- 1 star, 0 forks, 1 watcher
+- 0 open issues, 0 open pull requests
+- 1 contributor (MRAVLM, 85 contributions)
 
 ## Goals
 
