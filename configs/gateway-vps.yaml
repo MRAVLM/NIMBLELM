@@ -1,0 +1,32 @@
+# Server / VPS profile: one CPU-only llama-server behind the gateway.
+# Start the model first with inference/scripts/serve-llamacpp-vps.sh (port 8080),
+# then the gateway:
+#   python -m llm_gateway -c configs/gateway-vps.yaml --host 127.0.0.1 --port 8000 --ui-dir ui/dist
+default_backend: persian
+max_context_chars: 12000
+cache_ttl_s: 300
+cache_max_entries: 256
+warmup: true  # Load the model before the first user question.
+warmup_all: false
+auto_improve: false
+
+backends:
+  persian:
+    label: Qwen2.5 3B · CPU llama-server (VPS)
+    engine: llamacpp
+    base_url: http://127.0.0.1:8080/v1
+    model: qwen2.5-3b  # Must match LLAMACPP_ALIAS in serve-llamacpp-vps.sh.
+    # Per-request window: LLAMACPP_CTX / LLAMACPP_PARALLEL (8192 / 2 = 4096).
+    # The gateway trims history to fit this window before sending it upstream.
+    context_tokens: 4096
+    # Match the server's slot count (LLAMACPP_PARALLEL). A small VPS has few
+    # cores, so extra requests wait in a short queue instead of thrashing RAM.
+    max_concurrency: 2
+    max_queue: 8
+    queue_timeout_s: 45
+    fallbacks: []
+    options:
+      temperature: 0.35
+      top_p: 0.85
+      top_k: 20
+      min_p: 0.05

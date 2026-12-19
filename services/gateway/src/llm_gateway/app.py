@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
@@ -35,10 +36,12 @@ from llm_gateway.optimize import (
     ResponseCache,
     cache_key,
     context_budget_chars,
+    has_rust,
     language_grammar,
     last_user_text,
     message_text,
     optimize_prompt,
+    relay_process,
     trim_request,
 )
 from llm_gateway.websearch import search_web
@@ -487,17 +490,48 @@ class Gateway:
         outcome = "ok"
         self.metrics.in_flight.labels(model_id).inc()
         try:
-            async for payload in iter_payloads(upstream, native=native, model=model_id):
-                chunk = normalize_payload(payload, model_id, clean_output=clean_output)
-                if has_generated_text(chunk):
-                    last_at = time.perf_counter()
-                    first_at = first_at or last_at
-                usage = chunk.get("usage") or usage
-                if not forward_usage and "usage" in chunk:
-                    del chunk["usage"]
-                    if not chunk.get("choices"):
-                        continue  # the usage-only chunk this client didn't ask for
-                yield _sse(chunk)
+            if not native and has_rust():
+                # Rust core handles line splitting, JSON, normalization, usage
+                # stripping and frame encoding in one call per upstream read.
+                async def upstream_texts() -> AsyncIterator[tuple[str, bool]]:
+                    async for text in upstream.aiter_text():
+                        yield text, False
+                    yield "", True  # flush a final line without newline
+
+                buffer = ""
+                done = False
+                async for text, finished in upstream_texts():
+                    processed = relay_process(
+                        buffer + text,
+                        model_id,
+                        clean_output=clean_output,
+                        forward_usage=forward_usage,
+                        finished=finished,
+                    )
+                    if processed is None:  # pragma: no cover
+                        break
+                    buffer, frames, usage_json, done = processed
+                    if usage_json is not None:
+                        usage = json.loads(usage_json)
+                    for frame, has_text in frames:
+                        if has_text:
+                            last_at = time.perf_counter()
+                            first_at = first_at or last_at
+                        yield frame.encode("utf-8")
+                    if done:
+                        break
+            else:
+                async for payload in iter_payloads(upstream, native=native, model=model_id):
+                    chunk = normalize_payload(payload, model_id, clean_output=clean_output)
+                    if has_generated_text(chunk):
+                        last_at = time.perf_counter()
+                        first_at = first_at or last_at
+                    usage = chunk.get("usage") or usage
+                    if not forward_usage and "usage" in chunk:
+                        del chunk["usage"]
+                        if not chunk.get("choices"):
+                            continue  # the usage-only chunk this client didn't ask for
+                    yield _sse(chunk)
             yield b"data: [DONE]\n\n"
         except (httpx.HTTPError, ValueError) as exc:
             outcome = "upstream_error"
@@ -545,7 +579,11 @@ def create_app(
     client = httpx.AsyncClient(
         transport=transport,
         timeout=httpx.Timeout(600.0, connect=5.0),
-        limits=httpx.Limits(max_connections=200, max_keepalive_connections=50),
+        # Keep idle upstream connections for a minute: a chat turn that follows an
+        # idle gap then reuses the socket instead of reconnecting on a busy VPS.
+        limits=httpx.Limits(
+            max_connections=200, max_keepalive_connections=50, keepalive_expiry=60.0
+        ),
     )
     gateway = Gateway(config, client)
     agent_state = AgentState(
@@ -577,6 +615,9 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # Compress the UI and non-streaming JSON for small VPS uplinks. Starlette
+    # skips text/event-stream, so SSE chunks still arrive one by one.
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
     app.state.gateway = gateway
 
     @app.get("/healthz")

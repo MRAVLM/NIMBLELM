@@ -1,9 +1,14 @@
-"""Persian text normalization and RTL helpers."""
+"""Persian text normalization and RTL helpers (Rust core -> pure Python)."""
 
 from __future__ import annotations
 
 import re
 import unicodedata
+
+try:
+    import nimblelm_core as _core
+except Exception:  # pragma: no cover
+    _core = None
 
 _SPACE_RE = re.compile(r"\s+")
 _ARABIC_TO_PERSIAN = str.maketrans(
@@ -26,7 +31,13 @@ _ARABIC_TO_PERSIAN = str.maketrans(
 _ZWNJ = "\u200c"
 
 
+def has_rust() -> bool:
+    return _core is not None
+
+
 def normalize(text: str) -> str:
+    if _core is not None:
+        return str(_core.persian_normalize(text))
     if not text:
         return text
     out = text.translate(_ARABIC_TO_PERSIAN)
@@ -37,10 +48,21 @@ def normalize(text: str) -> str:
 
 
 def has_persian(text: str) -> bool:
+    if _core is not None:
+        return bool(_core.persian_has_persian(text))
     return any("\u0600" <= c <= "\u06ff" for c in text)
 
 
 def char_stats(text: str) -> dict:
+    if _core is not None:
+        chars, words, persian_chars, latin_chars, rtl = _core.persian_char_stats(text)
+        return {
+            "chars": chars,
+            "words": words,
+            "persian_chars": persian_chars,
+            "latin_chars": latin_chars,
+            "has_rtl": rtl,
+        }
     persian_chars = 0
     latin_chars = 0
     has_rtl = False

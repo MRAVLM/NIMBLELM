@@ -1,0 +1,26 @@
+[Unit]
+Description=NimbleLM llama-server (CPU inference)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nimblelm
+Group=nimblelm
+WorkingDirectory=/opt/nimblelm
+# Optional overrides, for example LLAMACPP_MODEL or LLAMACPP_THREADS.
+EnvironmentFile=-/etc/nimblelm/llama-server.env
+Environment=LLAMACPP_MODEL=/srv/models/qwen2.5-3b-instruct-q4_k_m.gguf
+ExecStart=/opt/nimblelm/inference/scripts/serve-llamacpp-vps.sh
+Restart=always
+RestartSec=5
+# Needed only when LLAMACPP_MLOCK=1; harmless without it.
+LimitMEMLOCK=infinity
+KillSignal=SIGINT
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

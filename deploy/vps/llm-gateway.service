@@ -1,0 +1,26 @@
+[Unit]
+Description=NimbleLM gateway (OpenAI-compatible API and chat UI)
+After=network-online.target llama-server.service
+Wants=network-online.target llama-server.service
+
+[Service]
+Type=simple
+User=nimblelm
+Group=nimblelm
+WorkingDirectory=/opt/nimblelm
+# Optional overrides, for example FORWARDED_ALLOW_IPS or LLM_GATEWAY_LOG.
+EnvironmentFile=-/etc/nimblelm/gateway.env
+Environment=PYTHONPATH=/opt/nimblelm/services/gateway/src:/opt/nimblelm/packages/llm-bench/src:/opt/nimblelm/packages/llm-agent/src
+# One worker on purpose: response cache and admission limits live in process
+# memory. With several workers each one would allow max_concurrency on its own.
+ExecStart=/opt/nimblelm/.venv/bin/python -m llm_gateway -c configs/gateway-vps.yaml --host 127.0.0.1 --port 8000 --ui-dir ui/dist
+Restart=always
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=45
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

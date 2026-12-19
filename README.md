@@ -280,6 +280,8 @@ python -m nimblelm.cli plan --model qwen2.5:3b --target android --memory-gib 4 -
 
 See [the inference report and research references (فارسی)](docs/inference-optimization-fa.md) for the offline launcher, quality gate, mobile deployment paths and honest memory limits.
 
+**Server / VPS:** [`configs/gateway-vps.yaml`](configs/gateway-vps.yaml), [`inference/scripts/serve-llamacpp-vps.sh`](inference/scripts/serve-llamacpp-vps.sh), systemd units and an nginx proxy in [`deploy/vps/`](deploy/vps), and the setup plus local measurements in [docs/vps-deployment.md](docs/vps-deployment.md). Reproduce the gateway numbers with `python scripts/bench_vps_gateway.py`.
+
 > ⚠️ **No universal lossless compression or verified phone benchmark is claimed.**
 
 ### Key Tuning Decisions
@@ -290,7 +292,7 @@ See [the inference report and research references (فارسی)](docs/inference-o
 - 🧱 **Memory limits** — `num_ctx` and `num_batch` are fixed to safe values.
 - 🎨 **Streaming UI** — Markdown rendering is throttled to 70 ms to avoid CPU spikes.
 - 🎲 **Speculative decoding** — use a draft model for faster decoding (see above).
-- 🦀 **Rust core** — `rust/nimblelm-core` provides fast numeric primitives. Python uses it when the extension is built and falls back to NumPy or pure Python. The main inference hot path stays in Ollama/llama.cpp, where the model runs.
+- 🦀 **Rust core** — `rust/nimblelm-core` provides fast numeric primitives plus the gateway hot paths: Persian text normalization, script detection, generated-text cleaning and SSE relay chunk processing (`relay_process`, about 3.5× faster than the Python loop on the same input). Python uses the extension when built and falls back to NumPy or pure Python. The main inference hot path stays in Ollama/llama.cpp, where the model runs. See [docs/optimization.md](docs/optimization.md).
 
 ---
 

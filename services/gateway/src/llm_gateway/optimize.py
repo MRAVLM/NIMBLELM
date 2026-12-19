@@ -15,6 +15,14 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any
 
+try:
+    # Rust core (rust/nimblelm-core): text scans and SSE chunks. Missing on a
+    # plain checkout without the built extension; the Python paths below are
+    # the reference and stay active as the fallback.
+    import nimblelm_core as _core
+except Exception:  # pragma: no cover
+    _core = None
+
 Json = dict[str, Any]
 
 _RTL_RE = re.compile(r"[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")
@@ -28,10 +36,36 @@ _FOREIGN_SCRIPT_RE = re.compile(
 _DBL_SPACE_RE = re.compile(r" {2,}")
 
 
+def has_rust() -> bool:
+    return _core is not None
+
+
+def relay_process(
+    buffer: str, model_id: str, *, clean_output: bool, forward_usage: bool, finished: bool
+) -> tuple[str, list[tuple[str, bool]], str | None, bool] | None:
+    """Process one SSE text batch in Rust, or None when the core is not built.
+
+    Returns ``(remaining, [(sse_frame, has_generated_text)], usage_json, done)``.
+    """
+    if _core is None:
+        return None
+    remaining, frames, usage, done = _core.relay_process(
+        buffer, model_id, clean_output, forward_usage, finished
+    )
+    return (
+        str(remaining),
+        [(str(frame), bool(has_text)) for frame, has_text in frames],
+        str(usage) if usage is not None else None,
+        bool(done),
+    )
+
+
 def clean_generated_text(text: str) -> str:
     """Remove foreign-script glyphs the small model leaks into answers."""
     if not text:
         return text
+    if _core is not None:
+        return str(_core.clean_generated_text(text))
     cleaned = _FOREIGN_SCRIPT_RE.sub("", text)
     if cleaned == text:
         return text
@@ -113,6 +147,8 @@ _ALWAYS_BLOCKS = ("latin", "common")
 
 def detect_scripts(text: str) -> list[str]:
     """Return the script blocks present in ``text``, strongest first."""
+    if _core is not None:
+        return list(_core.detect_scripts(text))
     found: list[tuple[int, str]] = []
     sanitized = "".join(ch for ch in (text or "") if ord(ch) < 0x110000)
     for name, pattern in _SCRIPT_RE.items():
@@ -146,6 +182,8 @@ _TRUNCATED = "\n...[truncated to fit the context budget]"
 
 
 def has_rtl(text: str) -> bool:
+    if _core is not None:
+        return bool(_core.has_rtl(text or ""))
     return bool(_RTL_RE.search(text or ""))
 
 

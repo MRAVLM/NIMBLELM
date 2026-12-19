@@ -4,8 +4,12 @@
 //! and a C ABI (no_mangle) so the same binary serves Python (fast path)
 //! and ctypes (fallback).
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use std::os::raw::c_double;
+
+mod relay;
+mod text;
 
 // ---------- core implementations (shared) ----------
 
@@ -115,6 +119,53 @@ fn scale(values: Vec<f64>, factor: f64) -> Vec<f64> {
     values.into_iter().map(|x| x * factor).collect()
 }
 
+// ---------- text and gateway hot paths ----------
+
+#[pyfunction]
+fn persian_normalize(text: &str) -> String {
+    text::normalize_persian(text)
+}
+
+#[pyfunction]
+fn persian_has_persian(text: &str) -> bool {
+    text::has_persian(text)
+}
+
+#[pyfunction]
+fn persian_char_stats(text: &str) -> (usize, usize, usize, usize, bool) {
+    text::char_stats(text)
+}
+
+#[pyfunction]
+fn clean_generated_text(text: &str) -> String {
+    text::clean_generated_text(text)
+}
+
+#[pyfunction]
+fn has_rtl(text: &str) -> bool {
+    text::has_rtl(text)
+}
+
+#[pyfunction]
+fn detect_scripts(text: &str) -> Vec<String> {
+    text::detect_scripts(text)
+}
+
+/// `(remaining, frames, usage_json, done)` for one batch of upstream SSE text.
+#[pyfunction]
+#[pyo3(signature = (buffer, model_id, clean_output = false, forward_usage = false, finished = false))]
+fn relay_process(
+    buffer: &str,
+    model_id: &str,
+    clean_output: bool,
+    forward_usage: bool,
+    finished: bool,
+) -> PyResult<(String, Vec<(String, bool)>, Option<String>, bool)> {
+    let batch = relay::process_sse(buffer, model_id, clean_output, forward_usage, finished)
+        .map_err(PyValueError::new_err)?;
+    Ok((batch.remaining, batch.frames, batch.usage, batch.done))
+}
+
 #[pymodule]
 fn nimblelm_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(softmax, m)?)?;
@@ -122,6 +173,13 @@ fn nimblelm_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(norm, m)?)?;
     m.add_function(wrap_pyfunction!(argmax, m)?)?;
     m.add_function(wrap_pyfunction!(scale, m)?)?;
+    m.add_function(wrap_pyfunction!(persian_normalize, m)?)?;
+    m.add_function(wrap_pyfunction!(persian_has_persian, m)?)?;
+    m.add_function(wrap_pyfunction!(persian_char_stats, m)?)?;
+    m.add_function(wrap_pyfunction!(clean_generated_text, m)?)?;
+    m.add_function(wrap_pyfunction!(has_rtl, m)?)?;
+    m.add_function(wrap_pyfunction!(detect_scripts, m)?)?;
+    m.add_function(wrap_pyfunction!(relay_process, m)?)?;
     Ok(())
 }
 

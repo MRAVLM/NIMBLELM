@@ -1,0 +1,89 @@
+{
+  "generated_at": "2026-12-19T14:57:42.503095+00:00",
+  "platform": "win32",
+  "python": "3.14.7",
+  "tokens_per_request": 64,
+  "levels": {
+    "direct": [
+      {
+        "concurrency": 1,
+        "requests": 128,
+        "ttft_p50_ms": 1.9,
+        "ttft_p95_ms": 2.5,
+        "relay_tokens_per_s": 25705.9,
+        "wall_s": 0.319,
+        "mode": "direct"
+      },
+      {
+        "concurrency": 8,
+        "requests": 128,
+        "ttft_p50_ms": 13.3,
+        "ttft_p95_ms": 14.7,
+        "relay_tokens_per_s": 28454.2,
+        "wall_s": 0.288,
+        "mode": "direct"
+      },
+      {
+        "concurrency": 32,
+        "requests": 128,
+        "ttft_p50_ms": 64.2,
+        "ttft_p95_ms": 69.5,
+        "relay_tokens_per_s": 26910.0,
+        "wall_s": 0.304,
+        "mode": "direct"
+      },
+      {
+        "concurrency": 64,
+        "requests": 128,
+        "ttft_p50_ms": 105.7,
+        "ttft_p95_ms": 153.3,
+        "relay_tokens_per_s": 29241.3,
+        "wall_s": 0.28,
+        "mode": "direct"
+      }
+    ],
+    "gateway": [
+      {
+        "concurrency": 1,
+        "requests": 128,
+        "ttft_p50_ms": 4.2,
+        "ttft_p95_ms": 5.1,
+        "relay_tokens_per_s": 13038.6,
+        "wall_s": 0.628,
+        "mode": "gateway"
+      },
+      {
+        "concurrency": 8,
+        "requests": 128,
+        "ttft_p50_ms": 23.1,
+        "ttft_p95_ms": 26.4,
+        "relay_tokens_per_s": 19616.1,
+        "wall_s": 0.418,
+        "mode": "gateway"
+      },
+      {
+        "concurrency": 32,
+        "requests": 128,
+        "ttft_p50_ms": 102.6,
+        "ttft_p95_ms": 118.1,
+        "relay_tokens_per_s": 17782.9,
+        "wall_s": 0.461,
+        "mode": "gateway"
+      },
+      {
+        "concurrency": 64,
+        "requests": 128,
+        "ttft_p50_ms": 201.2,
+        "ttft_p95_ms": 235.5,
+        "relay_tokens_per_s": 16165.1,
+        "wall_s": 0.507,
+        "mode": "gateway"
+      }
+    ]
+  },
+  "gzip": {
+    "ui_identity_bytes": 173407,
+    "ui_gzip_bytes": 41075,
+    "saved_percent": 76.3
+  }
+}
