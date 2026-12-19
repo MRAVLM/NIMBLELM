@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NIMBLELM GitHub Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --card: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --green: #3fb950;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    line-height: 1.5;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .topbar .repo-link { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .topbar .repo-link:hover { text-decoration: underline; }
+  .topbar .muted { color: var(--muted); font-size: 14px; }
+  main {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  .hero {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px 24px;
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .hero .big {
+    font-size: 64px;
+    font-weight: 700;
+    color: var(--green);
+    line-height: 1;
+  }
+  .hero .label { font-size: 18px; color: var(--muted); }
+  .hero .sub { color: var(--muted); font-size: 14px; }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin: 20px 0;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+  }
+  .card .value { font-size: 28px; font-weight: 700; }
+  .card .name { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  section {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 20px;
+  }
+  section h2 { margin: 0 0 4px; font-size: 18px; }
+  section .desc { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+  section h3 { margin: 16px 0 8px; font-size: 15px; }
+  .lang-row { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+  .lang-row .name { width: 120px; text-align: right; }
+  .lang-row .track { flex: 1; background: #21262d; border-radius: 6px; height: 14px; overflow: hidden; }
+  .lang-row .fill { display: block; height: 100%; background: var(--accent); }
+  .lang-row .pct { width: 60px; color: var(--muted); font-size: 13px; }
+  .item-list { list-style: none; margin: 0; padding: 0; }
+  .item-list li {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .item-list li:last-child { border-bottom: none; }
+  .item-list .msg { font-weight: 600; }
+  .item-list .meta { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .item-list .empty { color: var(--muted); font-style: italic; }
+  .contrib-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+  }
+  .contrib {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #0d1117;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+  }
+  .contrib img { width: 36px; height: 36px; border-radius: 50%; }
+  .contrib .login { font-weight: 600; }
+  .contrib .count { color: var(--muted); font-size: 13px; }
+  .error-box {
+    background: #3d1418;
+    border: 1px solid #f85149;
+    color: #ffb3ae;
+    padding: 16px;
+    border-radius: 10px;
+  }
+  footer { color: var(--muted); font-size: 13px; text-align: center; padding: 20px; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span><a id="repoLink" class="repo-link" href="#">MRAVLM/NIMBLELM</a></span>
+  <span id="repoDesc" class="muted"></span>
+</div>
+<main>
+  <div class="hero">
+    <span class="big" id="heroBig">–</span>
+    <span class="label" id="heroLabel">total commits</span>
+    <span class="sub" id="heroSub"></span>
+  </div>
+  <div class="cards" id="cards"></div>
+
+  <section id="languagesSection">
+    <h2>Languages</h2>
+    <p class="desc">GitHub language breakdown for the default branch.</p>
+    <div id="languages"></div>
+  </section>
+
+  <section id="commitsSection">
+    <h2>Recent commits</h2>
+    <p class="desc">Latest commits on the default branch.</p>
+    <ul class="item-list" id="commits"></ul>
+  </section>
+
+  <section id="contributorsSection">
+    <h2>Contributors</h2>
+    <p class="desc">People who contributed to this repository.</p>
+    <div class="contrib-grid" id="contributors"></div>
+  </section>
+
+  <section id="issuesSection">
+    <h2>Issues &amp; Pull requests</h2>
+    <p class="desc">Currently open items.</p>
+    <h3>Open issues (<span id="openIssuesCount">–</span>)</h3>
+    <ul class="item-list" id="openIssues"></ul>
+    <h3>Open pull requests (<span id="openPrsCount">–</span>)</h3>
+    <ul class="item-list" id="openPrs"></ul>
+  </section>
+</main>
+<footer>Live data from the GitHub REST API (unauthenticated).</footer>
+
+<script>
+const OWNER = "MRAVLM";
+const REPO = "NIMBLELM";
+const API = "https://api.github.com";
+const REPO_API = API + "/repos/" + OWNER + "/" + REPO;
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+
+async function j(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("HTTP " + r.status + " for " + url);
+  return r.json();
+}
+
+async function loadAllCommits() {
+  let all = [];
+  for (let page = 1; page <= 10; page++) {
+    const arr = await j(API + "/repos/" + OWNER + "/" + REPO + "/commits?per_page=100&page=" + page);
+    if (!Array.isArray(arr) || arr.length === 0) break;
+    all = all.concat(arr);
+    if (arr.length < 100) break;
+  }
+  return all;
+}
+
+function firstLine(text) {
+  return (text || "").split("\n")[0];
+}
+
+function commitMessage(c) {
+  return firstLine((c.commit && c.commit.message) || "");
+}
+
+function commitAuthor(c) {
+  if (c.commit && c.commit.author && c.commit.author.name) return c.commit.author.name;
+  if (c.author && c.author.name) return c.author.name;
+  return "unknown";
+}
+
+function commitDate(c) {
+  if (c.commit && c.commit.author && c.commit.author.date) return c.commit.author.date;
+  if (c.author && c.author.date) return c.author.date;
+  return "";
+}
+
+function timeAgo(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+}
+
+function renderList(el, items, renderItem) {
+  el.innerHTML = "";
+  if (!items || items.length === 0) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "None";
+    el.appendChild(li);
+    return;
+  }
+  for (const it of items) {
+    const li = document.createElement("li");
+    li.innerHTML = renderItem(it);
+    el.appendChild(li);
+  }
+}
+
+async function boot() {
+  const repoLink = document.getElementById("repoLink");
+  const repoDesc = document.getElementById("repoDesc");
+  const heroBig = document.getElementById("heroBig");
+  const heroLabel = document.getElementById("heroLabel");
+  const heroSub = document.getElementById("heroSub");
+  const cardsEl = document.getElementById("cards");
+  const languagesEl = document.getElementById("languages");
+  const commitsEl = document.getElementById("commits");
+  const contributorsEl = document.getElementById("contributors");
+  const openIssuesEl = document.getElementById("openIssues");
+  const openPrsEl = document.getElementById("openPrs");
+  const openIssuesCount = document.getElementById("openIssuesCount");
+  const openPrsCount = document.getElementById("openPrsCount");
+
+  repoLink.href = REPO_API;
+  repoLink.textContent = OWNER + "/" + REPO;
+
+  const repo = await j(REPO_API);
+  repoDesc.textContent = repo.description || "";
+
+  let langs = {};
+  try {
+    langs = await j(API + "/repos/" + OWNER + "/" + REPO + "/languages");
+  } catch (e) { /* leave empty */ }
+
+  const commits = await loadAllCommits();
+
+  let contributors = [];
+  try {
+    contributors = await j(API + "/repos/" + OWNER + "/" + REPO + "/contributors?per_page=100");
+  } catch (e) { /* leave empty */ }
+
+  let openIssues = [];
+  try {
+    const iss = await j(API + "/repos/" + OWNER + "/" + REPO + "/issues?state=open&per_page=20");
+    openIssues = iss.filter(function (x) { return !x.pull_request; });
+  } catch (e) { /* leave empty */ }
+
+  let openPrs = [];
+  try {
+    openPrs = await j(API + "/repos/" + OWNER + "/" + REPO + "/pulls?state=open&per_page=20");
+  } catch (e) { /* leave empty */ }
+
+  // Hero: total commits (the big number on the dashboard)
+  const totalCommits = commits.length;
+  heroBig.textContent = totalCommits;
+  heroLabel.textContent = "total commits";
+  heroSub.textContent = contributors.length + " contributors · " + Object.keys(langs).length + " languages · " + (repo.stargazers_count || 0) + " stars";
+
+  // Stat cards
+  const cards = [
+    ["Stars", repo.stargazers_count || 0],
+    ["Forks", repo.forks_count || 0],
+    ["Watchers", repo.watchers_count || 0],
+    ["Open issues", repo.open_issues_count || openIssues.length],
+    ["Open pull requests", openPrs.length],
+    ["Total commits", totalCommits],
+    ["Languages", Object.keys(langs).length],
+    ["Contributors", contributors.length]
+  ];
+  cardsEl.innerHTML = cards.map(function (c) {
+    return '<div class="card"><div class="value">' + esc(c[1]) + '</div><div class="name">' + esc(c[0]) + '</div></div>';
+  }).join("");
+
+  // Languages
+  let totalBytes = 0;
+  for (const k in langs) totalBytes += langs[k];
+  languagesEl.innerHTML = "";
+  if (Object.keys(langs).length === 0) {
+    const div = document.createElement("div");
+    div.className = "empty";
+    div.textContent = "None";
+    languagesEl.appendChild(div);
+  } else {
+    for (const name in langs) {
+      const bytes = langs[name];
+      const pct = totalBytes > 0 ? Math.round((bytes / totalBytes) * 100) : 0;
+      const row = document.createElement("div");
+      row.className = "lang-row";
+      row.innerHTML =
+        '<span class="name">' + esc(name) + "</span>" +
+        '<span class="track"><span class="fill" style="width:' + pct + '%"></span></span>' +
+        '<span class="pct">' + pct + "%</span>";
+      languagesEl.appendChild(row);
+    }
+  }
+
+  // Recent commits
+  commitsEl.innerHTML = "";
+  if (commits.length === 0) {
+    renderList(commitsEl, [], function () { return ""; });
+  } else {
+    for (const c of commits.slice(0, 8)) {
+      const li = document.createElement("li");
+      li.innerHTML =
+        '<span class="msg">' + esc(commitMessage(c) || "(no message)") + "</span>" +
+        '<span class="meta">' + esc(commitAuthor(c)) + " · " + timeAgo(commitDate(c)) + "</span>";
+      commitsEl.appendChild(li);
+    }
+  }
+
+  // Contributors
+  contributorsEl.innerHTML = "";
+  if (contributors.length === 0) {
+    const div = document.createElement("div");
+    div.className = "empty";
+    div.textContent = "None";
+    contributorsEl.appendChild(div);
+  } else {
+    for (const c of contributors) {
+      const a = document.createElement("div");
+      a.className = "contrib";
+      const img = document.createElement("img");
+      img.src = "https://github.com/" + encodeURIComponent(c.login) + ".png";
+      img.alt = c.login;
+      const div = document.createElement("div");
+      div.innerHTML =
+        '<div class="login">' + esc(c.login) + "</div>" +
+        '<div class="count">' + esc(c.contributions || 0) + " contributions</div>";
+      a.appendChild(img);
+      a.appendChild(div);
+      contributorsEl.appendChild(a);
+    }
+  }
+
+  // Open issues
+  openIssuesCount.textContent = openIssues.length;
+  openPrsCount.textContent = openPrs.length;
+  renderList(openIssuesEl, openIssues, function (it) {
+    return '<span class="msg">' + esc(firstLine(it.title || "")) + "</span>" +
+      '<span class="meta">open</span>';
+  });
+  renderList(openPrsEl, openPrs, function (it) {
+    return '<span class="msg">' + esc(firstLine(it.title || "")) + "</span>" +
+      '<span class="meta">open</span>';
+  });
+}
+
+boot().catch(function (e) {
+  const main = document.querySelector("main");
+  if (main) {
+    main.innerHTML = '<div class="error-box">Failed to load GitHub data: ' + esc(e && e.message ? e.message : String(e)) + "</div>";
+  }
+});
+</script>
+</body>
+</html>
