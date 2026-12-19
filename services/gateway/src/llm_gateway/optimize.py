@@ -60,6 +60,47 @@ def relay_process(
     )
 
 
+def ollama_relay_process(
+    buffer: str,
+    model_id: str,
+    *,
+    chat_id: str,
+    created: int,
+    sent_role: bool,
+    tool_count: int,
+    clean_output: bool,
+    forward_usage: bool,
+    finished: bool,
+) -> tuple[str, list[tuple[str, bool]], str | None, bool, bool, int] | None:
+    """Process one native Ollama NDJSON batch in Rust, or None without the core.
+
+    Returns ``(remaining, [(sse_frame, has_generated_text)], usage_json, done,
+    sent_role, tool_count)``. Every engine's streaming relay (OpenAI-style SSE for
+    llama.cpp, MLX and OpenAI backends, plus native Ollama lines) runs in Rust.
+    """
+    if _core is None:
+        return None
+    remaining, frames, usage, done, sent_role_out, tool_count_out = _core.ollama_relay_process(
+        buffer,
+        model_id,
+        chat_id,
+        created,
+        sent_role,
+        tool_count,
+        clean_output,
+        forward_usage,
+        finished,
+    )
+    return (
+        str(remaining),
+        [(str(frame), bool(has_text)) for frame, has_text in frames],
+        str(usage) if usage is not None else None,
+        bool(done),
+        bool(sent_role_out),
+        int(tool_count_out),
+    )
+
+
 def clean_generated_text(text: str) -> str:
     """Remove foreign-script glyphs the small model leaks into answers."""
     if not text:

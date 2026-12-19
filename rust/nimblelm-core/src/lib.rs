@@ -166,6 +166,44 @@ fn relay_process(
     Ok((batch.remaining, batch.frames, batch.usage, batch.done))
 }
 
+/// `(remaining, frames, usage_json, done, sent_role, tool_count)` for one batch
+/// of native Ollama `/api/chat` NDJSON lines.
+#[pyfunction]
+#[pyo3(signature = (buffer, model_id, chat_id, created, sent_role, tool_count, clean_output = false, forward_usage = false, finished = false))]
+#[allow(clippy::too_many_arguments)]
+fn ollama_relay_process(
+    buffer: &str,
+    model_id: &str,
+    chat_id: &str,
+    created: i64,
+    sent_role: bool,
+    tool_count: usize,
+    clean_output: bool,
+    forward_usage: bool,
+    finished: bool,
+) -> PyResult<(String, Vec<(String, bool)>, Option<String>, bool, bool, usize)> {
+    let batch = relay::process_ollama_sse(
+        buffer,
+        model_id,
+        chat_id,
+        created,
+        sent_role,
+        tool_count,
+        clean_output,
+        forward_usage,
+        finished,
+    )
+    .map_err(PyValueError::new_err)?;
+    Ok((
+        batch.remaining,
+        batch.frames,
+        batch.usage,
+        batch.done,
+        batch.sent_role,
+        batch.tool_count,
+    ))
+}
+
 #[pymodule]
 fn nimblelm_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(softmax, m)?)?;
@@ -180,6 +218,7 @@ fn nimblelm_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(has_rtl, m)?)?;
     m.add_function(wrap_pyfunction!(detect_scripts, m)?)?;
     m.add_function(wrap_pyfunction!(relay_process, m)?)?;
+    m.add_function(wrap_pyfunction!(ollama_relay_process, m)?)?;
     Ok(())
 }
 

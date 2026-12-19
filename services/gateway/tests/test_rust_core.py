@@ -198,6 +198,130 @@ def test_relay_process_raises_value_error_on_upstream_error() -> None:
         )
 
 
+def _py_ollama_relay(
+    raw: str,
+    model: str,
+    chat_id: str,
+    created: int,
+    *,
+    clean: bool,
+    forward_usage: bool,
+) -> tuple[list[dict], bool, dict | None, bool]:
+    from llm_gateway.normalize import has_generated_text, normalize_payload
+    from llm_gateway.ollama import CompletionAdapter
+
+    adapter = CompletionAdapter(model)
+    adapter.id = chat_id
+    adapter.created = created
+    frames: list[dict] = []
+    has_text = False
+    usage: dict | None = None
+    done = False
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        data = json.loads(line)
+        if data.get("error"):
+            raise ValueError(f"upstream inference failed: {data['error']}")
+        payload = adapter.payload(data, streaming=True)
+        items = [payload]
+        if data.get("done"):
+            done = True
+            usage_value = payload.pop("usage", None)
+            items = [payload]
+            if usage_value is not None:
+                items.append({**payload, "choices": [], "usage": usage_value})
+        for item in items:
+            chunk = normalize_payload(json.loads(json.dumps(item)), model, clean_output=clean)
+            if has_generated_text(chunk):
+                has_text = True
+            usage = chunk.get("usage") or usage
+            if not forward_usage and "usage" in chunk:
+                del chunk["usage"]
+                if not chunk.get("choices"):
+                    continue
+            frames.append(chunk)
+    return frames, has_text, usage, done
+
+
+def test_ollama_relay_process_matches_reference_across_any_split() -> None:
+    raw = (
+        '{"message":{"role":"assistant","content":"سلام 世界 "},"done":false}\n'
+        '{"message":{"content":"tok ","thinking":"why "},"done":false}\r\n'
+        '{"message":{"content":"","tool_calls":[{"function":{"name":"weather",'
+        '"arguments":{"city":"Tehran"}}}]},"done":false}\n'
+        '{"message":{"content":"done"},"done":true,"done_reason":"stop",'
+        '"prompt_eval_count":3,"eval_count":4,"prompt_eval_cached_count":2, '
+        '"logprobs":[{"token":"done"}]}\n'
+    )
+    chat_id = "chatcmpl-abc"
+    for clean in (False, True):
+        for forward_usage in (False, True):
+            expected_frames, expected_text, expected_usage, expected_done = _py_ollama_relay(
+                raw, "m", chat_id, 7, clean=clean, forward_usage=forward_usage
+            )
+            for split in range(len(raw) + 1):
+                frames: list[dict] = []
+                has_text = False
+                usage: dict | None = None
+                done = False
+                sent_role = False
+                tool_count = 0
+                buffer = ""
+                for chunk, finished in ((raw[:split], False), (raw[split:], True)):
+                    result = optimize.ollama_relay_process(
+                        buffer + chunk,
+                        "m",
+                        chat_id=chat_id,
+                        created=7,
+                        sent_role=sent_role,
+                        tool_count=tool_count,
+                        clean_output=clean,
+                        forward_usage=forward_usage,
+                        finished=finished,
+                    )
+                    assert result is not None
+                    buffer, batch, usage_json, done, sent_role, tool_count = result
+                    if usage_json is not None:
+                        usage = json.loads(usage_json)
+                    for frame, frame_has_text in batch:
+                        frames.append(json.loads(frame.removeprefix("data: ").strip()))
+                        has_text = has_text or frame_has_text
+                    if done:
+                        break
+                assert frames == expected_frames, (clean, forward_usage, split)
+                assert has_text == expected_text
+                assert usage == expected_usage
+                assert done == expected_done
+
+
+def test_ollama_relay_process_rejects_premature_eof_and_upstream_error() -> None:
+    with pytest.raises(ValueError, match="completion marker"):
+        optimize.ollama_relay_process(
+            '{"message":{"content":"partial"}}\n',
+            "m",
+            chat_id="chatcmpl-abc",
+            created=7,
+            sent_role=False,
+            tool_count=0,
+            clean_output=False,
+            forward_usage=False,
+            finished=True,
+        )
+    with pytest.raises(ValueError, match="upstream inference failed"):
+        optimize.ollama_relay_process(
+            '{"error":"boom"}\n',
+            "m",
+            chat_id="chatcmpl-abc",
+            created=7,
+            sent_role=False,
+            tool_count=0,
+            clean_output=False,
+            forward_usage=False,
+            finished=True,
+        )
+
+
 @pytest.mark.parametrize(
     "text",
     ["", "hello", "كتاب   دنيا", "سلام   دنیا", "  leading and trailing  ", "متن\u200cنیم\u200cفاصله"],

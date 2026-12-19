@@ -6,6 +6,7 @@ import asyncio
 import functools
 import json
 import time
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
@@ -40,6 +41,7 @@ from llm_gateway.optimize import (
     language_grammar,
     last_user_text,
     message_text,
+    ollama_relay_process,
     optimize_prompt,
     relay_process,
     trim_request,
@@ -490,9 +492,11 @@ class Gateway:
         outcome = "ok"
         self.metrics.in_flight.labels(model_id).inc()
         try:
-            if not native and has_rust():
+            if has_rust():
                 # Rust core handles line splitting, JSON, normalization, usage
-                # stripping and frame encoding in one call per upstream read.
+                # stripping and frame encoding in one call per upstream read for
+                # every engine: OpenAI-style SSE for llama.cpp/MLX/OpenAI backends
+                # and native Ollama NDJSON.
                 async def upstream_texts() -> AsyncIterator[tuple[str, bool]]:
                     async for text in upstream.aiter_text():
                         yield text, False
@@ -500,17 +504,37 @@ class Gateway:
 
                 buffer = ""
                 done = False
+                sent_role = False
+                tool_count = 0
+                chat_id = "chatcmpl-" + uuid.uuid4().hex
+                created = int(time.time())
                 async for text, finished in upstream_texts():
-                    processed = relay_process(
-                        buffer + text,
-                        model_id,
-                        clean_output=clean_output,
-                        forward_usage=forward_usage,
-                        finished=finished,
-                    )
-                    if processed is None:  # pragma: no cover
-                        break
-                    buffer, frames, usage_json, done = processed
+                    if native:
+                        native_result = ollama_relay_process(
+                            buffer + text,
+                            model_id,
+                            chat_id=chat_id,
+                            created=created,
+                            sent_role=sent_role,
+                            tool_count=tool_count,
+                            clean_output=clean_output,
+                            forward_usage=forward_usage,
+                            finished=finished,
+                        )
+                        if native_result is None:  # pragma: no cover
+                            break
+                        buffer, frames, usage_json, done, sent_role, tool_count = native_result
+                    else:
+                        processed = relay_process(
+                            buffer + text,
+                            model_id,
+                            clean_output=clean_output,
+                            forward_usage=forward_usage,
+                            finished=finished,
+                        )
+                        if processed is None:  # pragma: no cover
+                            break
+                        buffer, frames, usage_json, done = processed
                     if usage_json is not None:
                         usage = json.loads(usage_json)
                     for frame, has_text in frames:

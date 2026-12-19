@@ -25,8 +25,13 @@ Rust core (`rust/nimblelm-core`, PyO3 extension `nimblelm_core`):
 - Gateway SSE hot path: `relay_process` splits upstream SSE lines, parses and
   rewrites each JSON chunk (model name, reasoning field, optional cleaning),
   drops unrequested usage chunks and builds the outgoing `data: ...` frames in
-  one native call per upstream read (`llm_gateway/app.py::_relay`). Native
-  Ollama responses still go through the Python adapter.
+  one native call per upstream read (`llm_gateway/app.py::_relay`). This covers
+  every OpenAI-style backend (llama.cpp, Vulkan, MLX, OpenAI-compatible and
+  Ollama `/v1`).
+- Native Ollama `/api/chat` hot path: `ollama_relay_process` translates NDJSON
+  lines (content, thinking, tool calls, usage) into the same OpenAI-style SSE
+  frames in Rust. Every engine's stream now uses the Rust relay when the
+  extension is built; the Python adapters stay as the fallback.
 - Python keeps every reference implementation as the fallback, so the code
   runs without the extension (plain checkout, CI).
 - Build with `scripts/build_rust.sh` (maturin) or, for a local cargo build,
