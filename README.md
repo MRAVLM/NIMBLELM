@@ -5,6 +5,36 @@ Small-model ecosystem for low-resource hardware (Persian + English).
 Built on a foundation of local-llm-platform patterns. No from-scratch foundation
 training; evaluates open weights (Qwen3, SmolLM2) and documents selection.
 
+## GitHub repository
+
+Repo: [MRAVLM/NIMBLELM](https://github.com/MRAVLM/NIMBLELM)
+
+![NimbleLM repo chart](assets/github-repo-chart.svg)
+
+The chart shows the language share of the default branch, from live GitHub data.
+
+### Snapshot
+
+- Total commits: 85
+- Stars: 1
+- Forks: 0
+- Watchers: 1
+- Open issues: 0
+- Open pull requests: 0
+- Contributors: 1 (MRAVLM, 85 contributions)
+
+### Languages
+
+| Language | Share |
+| --- | --- |
+| Python | 78% |
+| HTML | 17% |
+| PowerShell | 3% |
+| Shell | 2% |
+| Rust | 1% |
+| Jinja | 0% |
+| Makefile | 0% |
+
 ## Goals
 
 - Minimize memory footprint
