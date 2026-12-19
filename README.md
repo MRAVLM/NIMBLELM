@@ -6,7 +6,7 @@ Built on a foundation of local-llm-platform patterns. No from-scratch foundation
 training; evaluates open weights (Qwen3, SmolLM2) and documents selection.
 
 <p align="center">
-  <img src="assets/brand/logo-mark.svg" alt="NimbleLM logo" width="110">
+  <img src="ui/LOGO-NIMBLELM.png" alt="NimbleLM logo" width="80">
 </p>
 
 ## GitHub repository
