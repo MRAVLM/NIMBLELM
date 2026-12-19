@@ -244,6 +244,46 @@ def _py_ollama_relay(
     return frames, has_text, usage, done
 
 
+def _rust_ollama_relay(
+    raw: str,
+    split: int,
+    *,
+    chat_id: str = "chatcmpl-abc",
+    created: int = 7,
+    clean: bool,
+    forward_usage: bool,
+) -> tuple[list[dict], bool, dict | None, bool]:
+    frames: list[dict] = []
+    has_text = False
+    usage: dict | None = None
+    done = False
+    sent_role = False
+    tool_count = 0
+    buffer = ""
+    for chunk, finished in ((raw[:split], False), (raw[split:], True)):
+        result = optimize.ollama_relay_process(
+            buffer + chunk,
+            "m",
+            chat_id=chat_id,
+            created=created,
+            sent_role=sent_role,
+            tool_count=tool_count,
+            clean_output=clean,
+            forward_usage=forward_usage,
+            finished=finished,
+        )
+        assert result is not None
+        buffer, batch, usage_json, done, sent_role, tool_count = result
+        if usage_json is not None:
+            usage = json.loads(usage_json)
+        for frame, frame_has_text in batch:
+            frames.append(json.loads(frame.removeprefix("data: ").strip()))
+            has_text = has_text or frame_has_text
+        if done:
+            break
+    return frames, has_text, usage, done
+
+
 def test_ollama_relay_process_matches_reference_across_any_split() -> None:
     raw = (
         '{"message":{"role":"assistant","content":"سلام 世界 "},"done":false}\n'
@@ -261,38 +301,32 @@ def test_ollama_relay_process_matches_reference_across_any_split() -> None:
                 raw, "m", chat_id, 7, clean=clean, forward_usage=forward_usage
             )
             for split in range(len(raw) + 1):
-                frames: list[dict] = []
-                has_text = False
-                usage: dict | None = None
-                done = False
-                sent_role = False
-                tool_count = 0
-                buffer = ""
-                for chunk, finished in ((raw[:split], False), (raw[split:], True)):
-                    result = optimize.ollama_relay_process(
-                        buffer + chunk,
-                        "m",
-                        chat_id=chat_id,
-                        created=7,
-                        sent_role=sent_role,
-                        tool_count=tool_count,
-                        clean_output=clean,
-                        forward_usage=forward_usage,
-                        finished=finished,
-                    )
-                    assert result is not None
-                    buffer, batch, usage_json, done, sent_role, tool_count = result
-                    if usage_json is not None:
-                        usage = json.loads(usage_json)
-                    for frame, frame_has_text in batch:
-                        frames.append(json.loads(frame.removeprefix("data: ").strip()))
-                        has_text = has_text or frame_has_text
-                    if done:
-                        break
+                frames, has_text, usage, done = _rust_ollama_relay(
+                    raw, split, clean=clean, forward_usage=forward_usage
+                )
                 assert frames == expected_frames, (clean, forward_usage, split)
                 assert has_text == expected_text
                 assert usage == expected_usage
                 assert done == expected_done
+
+
+def test_ollama_relay_process_treats_empty_done_reason_as_stop() -> None:
+    raw = (
+        '{"message":{"content":"hi"},"done":false}\n'
+        '{"message":{"content":""},"done":true,"done_reason":""}\n'
+    )
+    expected_frames, expected_text, expected_usage, expected_done = _py_ollama_relay(
+        raw, "m", "chatcmpl-abc", 7, clean=False, forward_usage=False
+    )
+    assert expected_frames[-1]["choices"][0]["finish_reason"] == "stop"
+    for split in range(len(raw) + 1):
+        frames, has_text, usage, done = _rust_ollama_relay(
+            raw, split, clean=False, forward_usage=False
+        )
+        assert frames == expected_frames, split
+        assert has_text == expected_text
+        assert usage == expected_usage
+        assert done == expected_done
 
 
 def test_ollama_relay_process_rejects_premature_eof_and_upstream_error() -> None:

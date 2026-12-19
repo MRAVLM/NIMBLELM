@@ -297,6 +297,7 @@ fn process_ollama_line(
         let reason = data
             .get("done_reason")
             .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
             .unwrap_or("stop");
         let finish = if reason == "stop" && *tool_count > 0 {
             "tool_calls"
