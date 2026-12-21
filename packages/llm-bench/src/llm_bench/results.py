@@ -26,6 +26,7 @@ class RequestResult(BaseModel):
     error: str | None = None
     tpot_s: float | None = None
     decode_tps: float | None = None
+    server_timings: dict[str, Any] | None = None
 
 
 class RunSummary(BaseModel):

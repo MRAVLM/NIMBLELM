@@ -54,6 +54,7 @@ async def stream_chat(
     first_token_at: float | None = None
     last_token_at: float | None = None
     token_count = 0
+    server_timings: dict[str, Any] | None = None
     try:
         async with client.stream(
             "POST",
@@ -96,6 +97,8 @@ async def stream_chat(
                             result.chunk_gaps_s.append(now - last_token_at)
                         last_token_at = now
                         token_count += 1
+                if chunk.get("timings"):
+                    server_timings = chunk["timings"]
                 if chunk.get("usage"):
                     usage = chunk["usage"]
                     if usage.get("completion_tokens") is not None:
@@ -103,6 +106,8 @@ async def stream_chat(
                         result.token_source = "usage"
                     if usage.get("prompt_tokens") is not None:
                         result.prompt_tokens = usage["prompt_tokens"]
+            if server_timings is not None:
+                result.server_timings = server_timings
             if result.output_tokens is None:
                 result.output_tokens = token_count
                 result.token_source = "chunks"
