@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 
 import httpx
@@ -113,3 +114,25 @@ async def test_connection_error_is_reported(engine: Engine) -> None:
 
     assert not result.ok
     assert result.error == "ConnectError: connection refused"
+
+
+async def test_stream_chat_captures_final_server_timings(engine: Engine) -> None:
+    first_timings = {"prompt_n": 1, "predicted_n": 1}
+    final_timings = {"prompt_n": 5, "prompt_ms": 10.0, "predicted_n": 2, "predicted_ms": 20.0}
+    body = (
+        b'data: {"choices":[{"index":0,"delta":{"content":"tok0 "},"finish_reason":null}]}'
+        b"\n\n"
+        b'data: {"choices":[{"index":0,"delta":{"content":"tok1 "},"finish_reason":"length"}]}'
+        b"\n\n"
+        b'data: {"choices":[],"usage":{"prompt_tokens":42,"completion_tokens":2}}'
+        b"\n\n"
+        + b"data: " + json.dumps({"timings": first_timings}).encode() + b"\n\n"
+        + b"data: " + json.dumps({"timings": final_timings}).encode() + b"\n\n"
+        + b"data: [DONE]\n\n"
+    )
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, content=body))
+    async with httpx.AsyncClient(transport=transport) as client:
+        result = await stream_chat(client, engine, MESSAGES, max_tokens=16)
+
+    assert result.ok, result.error
+    assert result.server_timings == final_timings
