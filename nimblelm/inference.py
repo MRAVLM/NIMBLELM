@@ -295,7 +295,30 @@ def plan_inference(
         reduction_options.append({"action": "reduce scratch to 64 MiB", "new_total_gib": round((total - (scratch - 64 * MIB)) / GIB, 3),
                                  "savings_gib": round((scratch - 64 * MIB) / GIB, 3)})
     incomplete = not geometry_known or any("incomplete" in w or "Unknown recurrent" in w for w in warnings)
-    blocked = total > memory_gib * GIB or bool(model.context_limit and context > model.context_limit)
+    context_limit_exceeded = bool(model.context_limit and context > model.context_limit)
+    blocked = total > memory_gib * GIB or context_limit_exceeded
+    auto_reduced = False
+    # When the plan does not fit and geometry is known, automatically apply the
+    # compact settings instead of only listing them as options.
+    if blocked and not context_limit_exceeded and geometry_known:
+        context = min(context, 2048)
+        kv_type = "q8_0"
+        slots = 1
+        checkpoint_bytes = 0
+        prompt_cache = 64 * MIB
+        scratch = min(scratch, 64 * MIB)
+        kv_bytes = kv_for(context, slots, kv_type)
+        kv_bytes = 0 if kv_bytes is None else kv_bytes
+        state_bytes = model.recurrent_bytes_per_slot * slots
+        total = (
+            model.weights_bytes + projector + kv_bytes + state_bytes + checkpoint_bytes
+            + prompt_cache + runtime + scratch
+        )
+        auto_reduced = True
+        reduction_options = []
+        warnings.append("Automatically applied compact settings (context, q8_0 KV, one slot, lower reserves) to reduce resource use.")
+        context_limit_exceeded = bool(model.context_limit and context > model.context_limit)
+        blocked = total > memory_gib * GIB or context_limit_exceeded
     if model.context_limit and context > model.context_limit:
         warnings.append("Requested context exceeds model metadata. No automatic RoPE scaling or truncation is applied.")
     if mobile and slots > 1:
@@ -340,6 +363,7 @@ def plan_inference(
         "changes_weights": False, "changes_thinking": False, "changes_sampling": False,
         "quality_gate_required": kv_type != "f16", "warnings": warnings,
         "reduction_options": reduction_options,
+        "auto_reduced": auto_reduced,
         "mobile_runtimes": [
             "llama.cpp Android/Termux", "MLC LLM Android/iOS (requires supported model conversion/compilation)",
         ] if mobile else [],
