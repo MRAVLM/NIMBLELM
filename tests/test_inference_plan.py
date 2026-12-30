@@ -122,6 +122,32 @@ def test_context_over_limit_does_not_auto_reduce() -> None:
     assert plan["slots"] == 1
 
 
+def test_moe_metadata_is_preserved_and_reported() -> None:
+    profile = ModelProfile.from_metadata("moe", {
+        "general.architecture": "test", "general.parameter_count": 8_000_000_000,
+        "test.block_count": 32, "test.attention.head_count": 32,
+        "test.attention.head_count_kv": 8, "test.embedding_length": 4096,
+        "test.context_length": 32768, "test.expert_count": 8,
+        "test.expert_used_count": 2,
+    }, weights_bytes=int(8e9 * 0.6))
+    assert profile.experts == 8
+    assert profile.experts_used == 2
+    plan = plan_inference(profile, memory_gib=8, context=4096)
+    assert any("MoE model" in w for w in plan["warnings"])
+
+
+def test_incomplete_moe_routing_warns() -> None:
+    profile = ModelProfile.from_metadata("moe", {
+        "general.architecture": "test", "general.parameter_count": 8_000_000_000,
+        "test.block_count": 32, "test.attention.head_count": 32,
+        "test.attention.head_count_kv": 8, "test.embedding_length": 4096,
+        "test.context_length": 32768, "test.expert_count": 8,
+    }, weights_bytes=int(8e9 * 0.6))
+    assert profile.experts == 8
+    assert profile.experts_used == 0
+    assert any("MoE routing metadata incomplete" in w for w in profile.warnings)
+
+
 @pytest.mark.parametrize("budget", [0, -1, float("nan"), float("inf")])
 def test_invalid_budgets_are_rejected(budget: float) -> None:
     with pytest.raises(ValueError, match="must be positive"):
