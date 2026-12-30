@@ -103,6 +103,25 @@ def test_memory_blocked_plan_auto_reduces_and_reports_status() -> None:
     assert plan["slots"] == 1
 
 
+def test_memory_tight_unknown_geometry_does_not_auto_reduce() -> None:
+    model = ModelProfile.from_metadata("unknown", {}, GIB)
+    plan = plan_inference(model, memory_gib=0.5)
+    assert plan["auto_reduced"] is False
+    assert plan["status"] == "blocked"
+    assert plan["context_per_slot"] == 8192
+    assert plan["kv_type"] == "f16"
+    assert plan["slots"] == 1
+
+
+def test_context_over_limit_does_not_auto_reduce() -> None:
+    plan = plan_inference(dense_profile(), memory_gib=100, context=65536)
+    assert plan["auto_reduced"] is False
+    assert plan["status"] == "blocked"
+    assert plan["context_per_slot"] == 65536
+    assert plan["kv_type"] == "f16"
+    assert plan["slots"] == 1
+
+
 @pytest.mark.parametrize("budget", [0, -1, float("nan"), float("inf")])
 def test_invalid_budgets_are_rejected(budget: float) -> None:
     with pytest.raises(ValueError, match="must be positive"):
