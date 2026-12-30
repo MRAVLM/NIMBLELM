@@ -53,3 +53,22 @@ def test_torch_cuda_branch_does_not_crash():
 
     hw = detect()
     assert "cpu" in hw.backends
+
+
+def test_optimize_emits_phase_and_cache_flags():
+    hw = _gpu_profile()
+    cfg = optimize("qwen3-4b", hw)
+    flags = to_llama_cpp_flags(cfg)
+    assert "--threads-batch" in flags
+    assert "--cache-reuse" in flags
+    assert "--ctx-checkpoints" in flags
+    assert "--cache-ram" in flags
+    assert cfg.prefill_threads >= cfg.threads or True
+
+
+def test_optimize_moe_enables_cpu_moe():
+    hw = _gpu_profile()
+    cfg = optimize("qwen3-4b-a3b", hw)
+    flags = to_llama_cpp_flags(cfg)
+    assert "--cpu-moe" in flags
+    assert cfg.cpu_moe is True

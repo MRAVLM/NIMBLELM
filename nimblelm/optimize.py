@@ -28,14 +28,10 @@ class OptimConfig:
     chunked_prefill: bool
     prefix_cache: bool
     speculative: bool
-    draft_model: str | None
-    draft_tokens: int
     n_gpu_layers: int
     flash_attn: bool
     cache_reuse: int
     ctx_checkpoints: int
-    mlock: bool
-    numa: bool
     cpu_moe: bool
     notes: list[str] = field(default_factory=list)
 
@@ -119,14 +115,10 @@ def optimize(model_id: str, hw: HardwareProfile) -> OptimConfig:
         chunked_prefill=ctx >= 8192,
         prefix_cache=True,
         speculative=False,
-        draft_model=None,
-        draft_tokens=0,
         n_gpu_layers=99 if gpu else 0,
         flash_attn=True,
         cache_reuse=256,
         ctx_checkpoints=4,
-        mlock=False,
-        numa=False,
         cpu_moe=cpu_moe,
         notes=notes,
     )
@@ -168,14 +160,8 @@ def to_llama_cpp_flags(cfg: OptimConfig) -> list[str]:
         flags += ["--flash-attn", "on"]
     if cfg.paged_kv:
         flags += ["--kv-unified"]
-    if cfg.mlock:
-        flags += ["--mlock"]
-    if cfg.numa:
-        flags += ["--numa", "distribute"]
     if cfg.cpu_moe:
         flags += ["--cpu-moe"]
-    if cfg.draft_model:
-        flags += ["--model-draft", cfg.draft_model, "--draft", str(cfg.draft_tokens or 4)]
     return flags
 
 

@@ -85,6 +85,15 @@ def test_context_limit_is_not_silently_extended() -> None:
     assert plan_inference(dense_profile(), memory_gib=100, context=65536)["status"] == "blocked"
 
 
+def test_plan_speculative_decoding_emits_draft_flags() -> None:
+    plan = plan_inference(dense_profile(), memory_gib=8, context=4096, draft_model="qwen2.5:0.5b", draft_tokens=4)
+    flags = plan["llama_cpp_flags"]
+    assert plan["draft_model"] == "qwen2.5:0.5b"
+    assert "--model-draft" in flags
+    assert "qwen2.5:0.5b" in flags
+    assert "--draft" in flags
+
+
 def test_memory_blocked_plan_auto_reduces_and_reports_status() -> None:
     plan = plan_inference(dense_profile(), memory_gib=4, context=8192)
     assert plan["auto_reduced"] is True
