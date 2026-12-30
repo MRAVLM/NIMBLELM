@@ -18,7 +18,6 @@ The fit estimator now accepts real architecture fields: layers, KV heads, and he
 KV bytes = 2 * layers * kv_heads * head_dim * ctx * bytes_per_value.
 
 Rust core (`rust/nimblelm-core`, PyO3 extension `nimblelm_core`):
-- Numeric primitives: `softmax`, `dot`, `norm`, `scale`, `argmax`.
 - Text hot paths: `persian_normalize`, `persian_has_persian`, `persian_char_stats`
   (used by `nimblelm/persian.py`) and `clean_generated_text`, `has_rtl`,
   `detect_scripts` (used by the gateway and the prompt optimizer).

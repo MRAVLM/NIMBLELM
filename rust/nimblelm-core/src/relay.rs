@@ -34,23 +34,24 @@ pub struct RelayBatch {
     pub done: bool,
 }
 
+#[inline]
 fn is_truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().map(|f| f != 0.0).unwrap_or(true),
+        Value::Number(n) => n.as_f64().is_none_or(|f| f != 0.0),
         Value::String(s) => !s.is_empty(),
         Value::Array(a) => !a.is_empty(),
         Value::Object(o) => !o.is_empty(),
     }
 }
 
-fn normalize_chunk(
-    data: &mut Value,
+fn normalize_chunk<'a>(
+    data: &'a mut Value,
     model: &str,
     clean_output: bool,
-) -> Result<bool, String> {
-    let obj: &mut Map<String, Value> = data
+) -> Result<(&'a mut Map<String, Value>, bool), String> {
+    let obj = data
         .as_object_mut()
         .ok_or_else(|| "upstream stream chunk is not a JSON object".to_string())?;
     obj.insert("model".to_string(), Value::String(model.to_string()));
@@ -84,7 +85,7 @@ fn normalize_chunk(
             }
         }
     }
-    Ok(has_text)
+    Ok((obj, has_text))
 }
 
 /// Process one upstream line. Returns `(frame, has_text, done)`.
@@ -103,17 +104,14 @@ fn process_line(
     if payload_text == "[DONE]" {
         return Ok((None, true));
     }
-    let mut data: Value =
-        serde_json::from_str(payload_text).map_err(|err| format!("invalid upstream JSON: {err}"))?;
+    let mut data: Value = serde_json::from_str(payload_text)
+        .map_err(|err| format!("invalid upstream JSON: {err}"))?;
     if let Some(error) = data.get("error") {
         if is_truthy(error) {
             return Err(format!("upstream inference failed: {error}"));
         }
     }
-    let has_text = normalize_chunk(&mut data, model, clean_output)?;
-    let obj = data
-        .as_object_mut()
-        .ok_or_else(|| "upstream stream chunk is not a JSON object".to_string())?;
+    let (obj, has_text) = normalize_chunk(&mut data, model, clean_output)?;
     if let Some(value) = obj.get("usage") {
         if is_truthy(value) {
             *usage = Some(value.to_string());
@@ -152,7 +150,8 @@ pub fn process_sse(
             let line = &rest[..index];
             let line = line.strip_suffix('\r').unwrap_or(line);
             rest = &rest[index + 1..];
-            let (frame, done) = process_line(line, model, clean_output, forward_usage, &mut batch.usage)?;
+            let (frame, done) =
+                process_line(line, model, clean_output, forward_usage, &mut batch.usage)?;
             if let Some(frame) = frame {
                 batch.frames.push(frame);
             }
@@ -163,7 +162,8 @@ pub fn process_sse(
         } else {
             if finished {
                 let line = rest.strip_suffix('\r').unwrap_or(rest);
-                let (frame, done) = process_line(line, model, clean_output, forward_usage, &mut batch.usage)?;
+                let (frame, done) =
+                    process_line(line, model, clean_output, forward_usage, &mut batch.usage)?;
                 if let Some(frame) = frame {
                     batch.frames.push(frame);
                 }
@@ -176,16 +176,56 @@ pub fn process_sse(
     }
 }
 
+#[inline]
 fn number_or_zero(value: Option<&Value>) -> i64 {
     value.and_then(Value::as_i64).unwrap_or(0)
 }
 
+fn convert_ollama_tool_calls(calls: &[Value], suffix: &str, tool_count: &mut usize) -> Vec<Value> {
+    let mut converted = Vec::new();
+    for call in calls {
+        let Some(call_obj) = call.as_object() else {
+            continue;
+        };
+        let Some(function) = call_obj.get("function").and_then(Value::as_object) else {
+            continue;
+        };
+        let id = call_obj
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("call_{suffix}_{}", *tool_count));
+        let mut function_obj = Map::new();
+        function_obj.insert(
+            "name".to_string(),
+            function
+                .get("name")
+                .cloned()
+                .unwrap_or_else(|| Value::String(String::new())),
+        );
+        function_obj.insert(
+            "arguments".to_string(),
+            compact_arguments(function.get("arguments")),
+        );
+        let mut item = Map::new();
+        item.insert("id".to_string(), Value::String(id));
+        item.insert("type".to_string(), Value::String("function".to_string()));
+        item.insert("function".to_string(), Value::Object(function_obj));
+        item.insert("index".to_string(), Value::from(*tool_count));
+        converted.push(Value::Object(item));
+        *tool_count += 1;
+    }
+    converted
+}
+
+#[inline]
 fn compact_arguments(value: Option<&Value>) -> Value {
     match value {
         Some(Value::String(text)) => Value::String(text.clone()),
-        Some(other) => Value::String(
-            serde_json::to_string(other).unwrap_or_else(|_| "{}".to_string()),
-        ),
+        Some(other) => {
+            Value::String(serde_json::to_string(other).unwrap_or_else(|_| "{}".to_string()))
+        }
         None => Value::String("{}".to_string()),
     }
 }
@@ -196,6 +236,7 @@ fn compact_arguments(value: Option<&Value>) -> Value {
 /// the assistant role, thinking becomes `reasoning_content`, tool arguments are
 /// encoded as JSON strings, and a done chunk is followed by a usage chunk when
 /// the client asked for usage.
+#[allow(clippy::too_many_arguments)]
 fn process_ollama_line(
     line: &str,
     model: &str,
@@ -252,45 +293,10 @@ fn process_ollama_line(
     let has_text = delta.get("content").is_some_and(is_truthy)
         || delta.get("reasoning_content").is_some_and(is_truthy);
     if let Some(Value::Array(calls)) = message.and_then(|item| item.get("tool_calls")) {
-        if !calls.is_empty() {
-            let suffix = chat_id.get(9..).unwrap_or("");
-            let mut converted = Vec::new();
-            for call in calls {
-                let Some(call_obj) = call.as_object() else {
-                    continue;
-                };
-                let Some(function) = call_obj.get("function").and_then(Value::as_object) else {
-                    continue;
-                };
-                let id = call_obj
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .filter(|value| !value.is_empty())
-                    .map(str::to_string)
-                    .unwrap_or_else(|| format!("call_{suffix}_{}", *tool_count));
-                let mut function_obj = Map::new();
-                function_obj.insert(
-                    "name".to_string(),
-                    function
-                        .get("name")
-                        .cloned()
-                        .unwrap_or_else(|| Value::String(String::new())),
-                );
-                function_obj.insert(
-                    "arguments".to_string(),
-                    compact_arguments(function.get("arguments")),
-                );
-                let mut item = Map::new();
-                item.insert("id".to_string(), Value::String(id));
-                item.insert("type".to_string(), Value::String("function".to_string()));
-                item.insert("function".to_string(), Value::Object(function_obj));
-                item.insert("index".to_string(), Value::from(*tool_count));
-                converted.push(Value::Object(item));
-                *tool_count += 1;
-            }
-            if !converted.is_empty() {
-                delta.insert("tool_calls".to_string(), Value::Array(converted));
-            }
+        let suffix = chat_id.get(9..).unwrap_or("");
+        let converted = convert_ollama_tool_calls(calls, suffix, tool_count);
+        if !converted.is_empty() {
+            delta.insert("tool_calls".to_string(), Value::Array(converted));
         }
     }
     let finish = if done {
@@ -327,9 +333,11 @@ fn process_ollama_line(
     );
     base.insert("created".to_string(), Value::from(created));
     base.insert("model".to_string(), Value::String(model.to_string()));
-    base.insert("choices".to_string(), Value::Array(vec![Value::Object(choice)]));
-    let text = serde_json::to_string(&Value::Object(base.clone()))
-        .map_err(|err| format!("cannot encode chunk: {err}"))?;
+    base.insert(
+        "choices".to_string(),
+        Value::Array(vec![Value::Object(choice)]),
+    );
+    let text = serde_json::to_string(&base).map_err(|err| format!("cannot encode chunk: {err}"))?;
     let mut frames = vec![(format!("data: {text}\n\n"), has_text)];
     if done {
         let prompt = number_or_zero(data.get("prompt_eval_count"));
@@ -352,7 +360,7 @@ fn process_ollama_line(
             let mut usage_payload = base;
             usage_payload.insert("choices".to_string(), Value::Array(Vec::new()));
             usage_payload.insert("usage".to_string(), usage_value);
-            let utext = serde_json::to_string(&Value::Object(usage_payload))
+            let utext = serde_json::to_string(&usage_payload)
                 .map_err(|err| format!("cannot encode chunk: {err}"))?;
             frames.push((format!("data: {utext}\n\n"), false));
         }
@@ -361,6 +369,7 @@ fn process_ollama_line(
 }
 
 /// Process one batch of native Ollama `/api/chat` NDJSON text.
+#[allow(clippy::too_many_arguments)]
 pub fn process_ollama_sse(
     buffer: &str,
     model: &str,
@@ -420,7 +429,7 @@ pub fn process_ollama_sse(
                 batch.done = done;
                 if !done {
                     return Err(
-                        "native Ollama stream ended without a completion marker".to_string(),
+                        "native Ollama stream ended without a completion marker".to_string()
                     );
                 }
                 return Ok(batch);
@@ -458,7 +467,8 @@ mod tests {
             "{\"message\":{\"content\":\"سلام 世界 \"},\"done\":false}\n",
             "{\"message\":{\"thinking\":\"why\",\"content\":\"tok\"},\"done\":true,\"done_reason\":\"stop\",\"prompt_eval_count\":3,\"eval_count\":4}\n"
         );
-        let batch = process_ollama_sse(raw, "m", "chatcmpl-abc", 1, false, 0, true, true, false).unwrap();
+        let batch =
+            process_ollama_sse(raw, "m", "chatcmpl-abc", 1, false, 0, true, true, false).unwrap();
         assert!(batch.done);
         assert_eq!(batch.frames.len(), 3);
         assert!(batch.frames[0].1);
@@ -474,7 +484,14 @@ mod tests {
 
     #[test]
     fn keeps_a_partial_line_for_the_next_read() {
-        let first = process_sse("data: {\"choices\":[{\"delta\":{\"con", "m", false, false, false).unwrap();
+        let first = process_sse(
+            "data: {\"choices\":[{\"delta\":{\"con",
+            "m",
+            false,
+            false,
+            false,
+        )
+        .unwrap();
         assert!(first.frames.is_empty());
         assert!(first.remaining.starts_with("data:"));
         let second = process_sse(

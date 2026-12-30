@@ -2,8 +2,8 @@
 
 ## Performance
 - Port Persian normalization to Rust for end-to-end speedup (currently Python).
-- Use PyO3 instead of ctypes to remove call overhead (measure 10-100x).
-- Add SIMD (AVX2/NEON) intrinsics to Rust kernels (currently unrolled scalar).
+- [x] Use PyO3 instead of ctypes to remove call overhead (measure 10-100x).
+- [x] Add SIMD (AVX2/NEON) intrinsics to Rust kernels (runtime dispatch, scalar fallback).
 - Batch tokenization with Rayon (Rust) for multi-request.
 - Implement paged KV cache in Rust with block tables.
 - Add prefix cache (radix tree) for repeated system prompts.

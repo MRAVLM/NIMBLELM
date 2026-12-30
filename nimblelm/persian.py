@@ -10,7 +10,7 @@ try:
 except Exception:  # pragma: no cover
     _core = None
 
-_SPACE_RE = re.compile(r"\s+")
+_PERSIAN_RE = re.compile(r"[\u0600-\u06ff]")
 _ARABIC_TO_PERSIAN = str.maketrans(
     {
         "ك": "ک",
@@ -28,29 +28,21 @@ _ARABIC_TO_PERSIAN = str.maketrans(
     }
 )
 
-_ZWNJ = "\u200c"
-
-
-def has_rust() -> bool:
-    return _core is not None
-
 
 def normalize(text: str) -> str:
     if _core is not None:
         return str(_core.persian_normalize(text))
     if not text:
         return text
-    out = text.translate(_ARABIC_TO_PERSIAN)
-    out = unicodedata.normalize("NFC", out)
-    # collapse multiple spaces
-    out = _SPACE_RE.sub(" ", out).strip()
-    return out
+    # Translate Arabic forms/digits, apply NFC, then collapse whitespace.
+    out = unicodedata.normalize("NFC", text.translate(_ARABIC_TO_PERSIAN))
+    return " ".join(out.split())
 
 
 def has_persian(text: str) -> bool:
     if _core is not None:
         return bool(_core.persian_has_persian(text))
-    return any("\u0600" <= c <= "\u06ff" for c in text)
+    return bool(_PERSIAN_RE.search(text))
 
 
 def char_stats(text: str) -> dict:
@@ -63,24 +55,21 @@ def char_stats(text: str) -> dict:
             "latin_chars": latin_chars,
             "has_rtl": rtl,
         }
+    chars = 0
     persian_chars = 0
     latin_chars = 0
-    has_rtl = False
     for c in text:
+        chars += 1
         if "\u0600" <= c <= "\u06ff":
             persian_chars += 1
-            has_rtl = True
-        elif "a" <= c.lower() <= "z":
+        elif c.isascii() and c.isalpha():
             latin_chars += 1
     return {
-        "chars": len(text),
+        "chars": chars,
         "words": len(text.split()),
         "persian_chars": persian_chars,
         "latin_chars": latin_chars,
-        "has_rtl": has_rtl,
+        "has_rtl": persian_chars > 0,
     }
 
 
-def rtl_wrap(text: str) -> str:
-    # Wrap with RLE/PDF markers for RTL rendering.
-    return "\u202b" + text + "\u202c"

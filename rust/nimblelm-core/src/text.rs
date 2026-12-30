@@ -6,34 +6,21 @@
 use unicode_normalization::UnicodeNormalization;
 
 /// Arabic forms and digits that Persian text should use instead.
+#[inline]
 fn map_persian_char(c: char) -> char {
     match c {
         '\u{0643}' => '\u{06A9}', // ك -> ک
         '\u{064A}' => '\u{06CC}', // ي -> ی
-        '\u{0664}' => '\u{06F4}', // ٤ -> ۴
-        '\u{0665}' => '\u{06F5}', // ٥ -> ۵
-        '\u{0666}' => '\u{06F6}', // ٦ -> ۶
-        '\u{0660}' => '\u{06F0}', // ٠ -> ۰
-        '\u{0661}' => '\u{06F1}', // ١ -> ۱
-        '\u{0662}' => '\u{06F2}', // ٢ -> ۲
-        '\u{0663}' => '\u{06F3}', // ٣ -> ۳
-        '\u{0667}' => '\u{06F7}', // ٧ -> ۷
-        '\u{0668}' => '\u{06F8}', // ٨ -> ۸
-        '\u{0669}' => '\u{06F9}', // ٩ -> ۹
+        '\u{0660}'..='\u{0669}' => char::from_u32(c as u32 + 0x90).unwrap_or(c), // ٠..٩ -> ۰..۹
         other => other,
     }
 }
 
 /// Translate Arabic characters, apply NFC, collapse whitespace and trim.
 pub fn normalize_persian(text: &str) -> String {
-    if text.is_empty() {
-        return String::new();
-    }
-    let mapped: String = text.chars().map(map_persian_char).collect();
-    let nfc: String = mapped.nfc().collect();
-    let mut out = String::with_capacity(nfc.len());
+    let mut out = String::with_capacity(text.len());
     let mut pending_space = false;
-    for c in nfc.chars() {
+    for c in text.chars().map(map_persian_char).nfc() {
         if c.is_whitespace() {
             pending_space = !out.is_empty();
         } else {
@@ -47,32 +34,31 @@ pub fn normalize_persian(text: &str) -> String {
     out
 }
 
-/// True when any character is in the Arabic/Persian block (U+0600..=U+06FF).
-pub fn has_persian(text: &str) -> bool {
-    text.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
-}
-
+#[inline]
 fn is_persian_char(c: char) -> bool {
     ('\u{0600}'..='\u{06FF}').contains(&c)
 }
 
-fn is_latin_char(c: char) -> bool {
-    c.is_ascii_alphabetic()
+/// True when any character is in the Arabic/Persian block (U+0600..=U+06FF).
+pub fn has_persian(text: &str) -> bool {
+    text.chars().any(is_persian_char)
 }
 
 /// (chars, words, persian_chars, latin_chars, has_rtl)
 pub fn char_stats(text: &str) -> (usize, usize, usize, usize, bool) {
+    let mut chars = 0usize;
     let mut persian_chars = 0usize;
     let mut latin_chars = 0usize;
     for c in text.chars() {
+        chars += 1;
         if is_persian_char(c) {
             persian_chars += 1;
-        } else if is_latin_char(c) {
+        } else if c.is_ascii_alphabetic() {
             latin_chars += 1;
         }
     }
     (
-        text.chars().count(),
+        chars,
         text.split_whitespace().count(),
         persian_chars,
         latin_chars,
@@ -91,6 +77,7 @@ pub fn has_rtl(text: &str) -> bool {
 }
 
 /// Glyphs from scripts a Persian/English answer must never contain.
+#[inline]
 fn is_foreign_script(c: char) -> bool {
     ('\u{3400}'..='\u{9FFF}').contains(&c)
         || ('\u{F900}'..='\u{FAFF}').contains(&c)
@@ -128,7 +115,16 @@ pub fn clean_generated_text(text: &str) -> String {
 /// Script blocks that decide which script a prompt is written in.
 /// Order matches `_SCRIPT_BLOCKS` in `llm_gateway/optimize.py`.
 const SCRIPT_RANGES: &[(&str, &[(u32, u32)])] = &[
-    ("arabic", &[(0x0600, 0x06FF), (0x0750, 0x077F), (0x08A0, 0x08FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF)]),
+    (
+        "arabic",
+        &[
+            (0x0600, 0x06FF),
+            (0x0750, 0x077F),
+            (0x08A0, 0x08FF),
+            (0xFB50, 0xFDFF),
+            (0xFE70, 0xFEFF),
+        ],
+    ),
     ("hebrew", &[(0x0590, 0x05FF)]),
     ("cyrillic", &[(0x0400, 0x04FF), (0x0500, 0x052F)]),
     ("greek", &[(0x0370, 0x03FF), (0x1F00, 0x1FFF)]),
@@ -156,6 +152,7 @@ const SCRIPT_RANGES: &[(&str, &[(u32, u32)])] = &[
     ("hangul", &[(0xAC00, 0xD7AF), (0x1100, 0x11FF)]),
 ];
 
+#[inline]
 fn script_index(cp: u32) -> Option<usize> {
     for (index, (_, ranges)) in SCRIPT_RANGES.iter().enumerate() {
         for &(lo, hi) in *ranges {
