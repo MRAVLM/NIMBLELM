@@ -110,6 +110,8 @@ class ModelProfile:
     value_dim: int = 0
     recurrent_bytes_per_slot: int = 0
     projector_bytes: int = 0
+    experts: int = 0
+    experts_used: int = 0
     quantization: str = "unknown"
     capabilities: list[str] = field(default_factory=list)
     weight_path: str | None = None
@@ -168,10 +170,14 @@ class ModelProfile:
             warnings.append("Attention geometry incomplete: KV estimate is unavailable, not zero.")
         if arch in ("mamba", "mamba2", "rwkv6", "rwkv6qwen2", "rwkv7"):
             warnings.append("Pure recurrent architecture: allocation estimate incomplete; measure with the engine.")
+        if int(get("expert_count", get("num_experts", 0))) > 0 and not int(get("expert_used_count", get("num_experts_per_tok", 0))):
+            warnings.append("MoE routing metadata incomplete: expert cache cannot be sized.")
         return cls(
             model_id=model_id, architecture=arch, parameters=int(metadata.get("general.parameter_count", 0)),
             weights_bytes=weights_bytes, context_limit=int(get("context_length")), layers=layers,
             attention_layers=attention_layers, kv_heads=kv_heads, key_dim=key, value_dim=value,
+            experts=int(get("expert_count", get("num_experts", 0))),
+            experts_used=int(get("expert_used_count", get("num_experts_per_tok", 0))),
             recurrent_bytes_per_slot=state_bytes, warnings=warnings, **extra,
         )
 
@@ -327,6 +333,8 @@ def plan_inference(
         warnings.append("Quantized KV changes numerics: approval requires a quality comparison against f16.")
     if "vision" in model.capabilities and not vision:
         warnings.append("Text-only plan excludes the vision projector; image requests need a vision-capable backend.")
+    if model.experts:
+        warnings.append("MoE model: inactive experts can be streamed from storage; quality and speed must be measured.")
     if vision and not projector:
         warnings.append("Matching vision-projector size unavailable; vision fit cannot be certified.")
         incomplete = True
@@ -334,8 +342,9 @@ def plan_inference(
         warnings.append("Does not fit this budget. mmap/offload is not model compression and can be very slow.")
     batch, ubatch = (256, 128) if mobile else (512, 256)
     flags = ["--ctx-size", str(context * slots), "--parallel", str(slots), "--threads", str(threads),
-             "--batch-size", str(batch), "--ubatch-size", str(ubatch), "--cache-type-k", kv_type,
-             "--cache-type-v", kv_type, "--poll", "0", "--cache-ram", "256", "--ctx-checkpoints", "4", "--offline"]
+             "--threads-batch", str(threads), "--batch-size", str(batch), "--ubatch-size", str(ubatch), "--cache-type-k", kv_type,
+             "--cache-type-v", kv_type, "--poll", "0", "--cache-ram", "256", "--cache-reuse", "256",
+             "--ctx-checkpoints", "4", "--offline"]
     # No generic --flash-attn on/--gpu-layers all claim on mobile: backend support varies.
     if not mobile:
         flags += ["--flash-attn", "on", "--n-gpu-layers", "auto"]

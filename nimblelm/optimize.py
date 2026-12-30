@@ -22,13 +22,21 @@ class OptimConfig:
     kv_quant: str
     ctx: int
     threads: int
+    prefill_threads: int
     physical_batch: int
     paged_kv: bool
     chunked_prefill: bool
     prefix_cache: bool
     speculative: bool
+    draft_model: str | None
+    draft_tokens: int
     n_gpu_layers: int
     flash_attn: bool
+    cache_reuse: int
+    ctx_checkpoints: int
+    mlock: bool
+    numa: bool
+    cpu_moe: bool
     notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -47,6 +55,10 @@ def optimize(model_id: str, hw: HardwareProfile) -> OptimConfig:
     gpu = hw.vram_total_gb is not None and hw.vram_total_gb > 0
     ram = hw.ram_available_gb or hw.ram_total_gb or 0.0
     threads = max(1, int(hw.cpu_physical_cores or hw.cpu_cores or 1))
+    # Decode benefits from fewer threads on big.LITTLE; prefill uses all cores.
+    decode_threads = max(1, min(threads, 4)) if (hw.cpu_physical_cores or 0) > 4 else threads
+    prefill_threads = threads
+    cpu_moe = any(tag in model_id.lower() for tag in ("moe", "a3b", "a22b", "a17b"))
     notes: list[str] = []
 
     def fits(bits: int, context: int) -> bool:
@@ -90,7 +102,7 @@ def optimize(model_id: str, hw: HardwareProfile) -> OptimConfig:
     else:
         physical_batch = 128
     kv_quant = "q8_0" if (gpu or ram < 16.0) else "f16"
-    notes.append(f"threads={threads}, physical_batch={physical_batch}, ctx={ctx}")
+    notes.append(f"threads={threads} (decode={decode_threads}, prefill={prefill_threads}), physical_batch={physical_batch}, ctx={ctx}")
     notes.append(f"KV cache {kv_quant} (quantized only when capacity helps)")
     notes.append("prefix cache enabled for the repeated system prompt")
     notes.append("speculative decoding stays off until a compatible draft and a measured gain are available")
@@ -100,14 +112,22 @@ def optimize(model_id: str, hw: HardwareProfile) -> OptimConfig:
         quant=quant,
         kv_quant=kv_quant,
         ctx=ctx,
-        threads=threads,
+        threads=decode_threads,
+        prefill_threads=prefill_threads,
         physical_batch=physical_batch,
         paged_kv=True,
         chunked_prefill=ctx >= 8192,
         prefix_cache=True,
         speculative=False,
+        draft_model=None,
+        draft_tokens=0,
         n_gpu_layers=99 if gpu else 0,
         flash_attn=True,
+        cache_reuse=256,
+        ctx_checkpoints=4,
+        mlock=False,
+        numa=False,
+        cpu_moe=cpu_moe,
         notes=notes,
     )
 
@@ -123,6 +143,8 @@ def to_llama_cpp_flags(cfg: OptimConfig) -> list[str]:
         str(cfg.ctx),
         "--threads",
         str(cfg.threads),
+        "--threads-batch",
+        str(cfg.prefill_threads),
         "--batch-size",
         str(cfg.physical_batch),
         "--ubatch-size",
@@ -135,11 +157,25 @@ def to_llama_cpp_flags(cfg: OptimConfig) -> list[str]:
         cfg.kv_quant,
         "--cache-type-v",
         cfg.kv_quant,
+        "--cache-reuse",
+        str(cfg.cache_reuse),
+        "--ctx-checkpoints",
+        str(cfg.ctx_checkpoints),
+        "--cache-ram",
+        "256",
     ]
     if cfg.flash_attn:
         flags += ["--flash-attn", "on"]
     if cfg.paged_kv:
         flags += ["--kv-unified"]
+    if cfg.mlock:
+        flags += ["--mlock"]
+    if cfg.numa:
+        flags += ["--numa", "distribute"]
+    if cfg.cpu_moe:
+        flags += ["--cpu-moe"]
+    if cfg.draft_model:
+        flags += ["--model-draft", cfg.draft_model, "--draft", str(cfg.draft_tokens or 4)]
     return flags
 
 
