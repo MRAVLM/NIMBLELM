@@ -86,9 +86,16 @@ def cmd_plan(args) -> int:
             budget = (hw.vram_available_gb or hw.ram_available_gb) * 0.85
         else:
             budget = args.memory_gib
+        context = args.context
+        kv_type = args.kv_type
+        slots = args.slots
+        if getattr(args, "compact", False):
+            context = min(context, 2048)
+            kv_type = "q8_0"
+            slots = 1
         plan = plan_inference(
-            model, memory_gib=budget, context=args.context, slots=args.slots, target=args.target,
-            kv_type=args.kv_type, threads=args.threads, vision=args.vision,
+            model, memory_gib=budget, context=context, slots=slots, target=args.target,
+            kv_type=kv_type, threads=args.threads, vision=args.vision,
         )
     except (OSError, ValueError) as exc:
         print(f"Inference plan failed: {exc}", file=sys.stderr)
@@ -148,6 +155,7 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--threads", type=int, default=4)
     plan.add_argument("--kv-type", choices=["f16", "q8_0"], default="f16")
     plan.add_argument("--vision", action="store_true")
+    plan.add_argument("--compact", action="store_true", help="Use a smaller context, q8_0 KV and one slot to reduce resource use")
     plan.set_defaults(func=cmd_plan)
 
     verify = sub.add_parser("verify-inference", help="Reject invalid/unmatched benchmarks or quality regressions")

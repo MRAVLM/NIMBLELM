@@ -41,24 +41,6 @@ def params_from_id(model_id: str) -> float:
     return float(match.group(1)) if match else 3.0
 
 
-def _pick_quant(hw: HardwareProfile, params_b: float, ctx: int) -> tuple[str, list[str]]:
-    """Choose the largest 4-bit quant that fits, then step down only if needed."""
-    notes: list[str] = []
-    fit = estimate_fit(hw, params_b, quant_bits=4, ctx=ctx)
-    if fit["fits_vram"]:
-        notes.append(f"Q4_K_M fits VRAM ({fit['total_gb']} GB estimate)")
-        return "Q4_K_M", notes
-    if fit["fits_ram"]:
-        notes.append(f"Q4_K_M fits RAM ({fit['total_gb']} GB estimate)")
-        return "Q4_K_M", notes
-    fit3 = estimate_fit(hw, params_b, quant_bits=3, ctx=ctx)
-    if fit3["fits_ram"]:
-        notes.append("Q4_K_M does not fit; stepped down to Q3_K_M")
-        return "Q3_K_M", notes
-    notes.append("Q3_K_M does not fit; stepped down to Q2_K")
-    return "Q2_K", notes
-
-
 def optimize(model_id: str, hw: HardwareProfile) -> OptimConfig:
     """Build a conservative, measured-first config for one model and machine."""
     params_b = params_from_id(model_id)
@@ -67,12 +49,37 @@ def optimize(model_id: str, hw: HardwareProfile) -> OptimConfig:
     threads = max(1, int(hw.cpu_physical_cores or hw.cpu_cores or 1))
     notes: list[str] = []
 
-    # Start at 4K context. Drop to 2K only when the machine cannot hold it.
-    ctx = 4096 if (gpu or ram >= 6.0) else 2048
-    quant, quant_notes = _pick_quant(hw, params_b, ctx)
-    notes.extend(quant_notes)
-    if not gpu and quant != "Q4_K_M":
-        ctx = min(ctx, 2048)
+    def fits(bits: int, context: int) -> bool:
+        est = estimate_fit(hw, params_b, quant_bits=bits, ctx=context)
+        return est["fits_vram"] if gpu else est["fits_ram"]
+
+    # Prefer quality: keep Q4_K_M and shrink context before lowering quantization.
+    if gpu or ram >= 6.0:
+        if fits(4, 4096):
+            ctx, quant = 4096, "Q4_K_M"
+            notes.append("Q4_K_M fits at 4096 context")
+        elif fits(4, 2048):
+            ctx, quant = 2048, "Q4_K_M"
+            notes.append("Q4_K_M fits at 2048 context (reduced from 4096)")
+        elif fits(3, 2048):
+            ctx, quant = 2048, "Q3_K_M"
+            notes.append("Q4_K_M does not fit; stepped down to Q3_K_M at 2048 context")
+        else:
+            ctx, quant = 2048, "Q2_K"
+            notes.append("Q3_K_M does not fit; stepped down to Q2_K at 2048 context")
+    else:
+        if fits(4, 2048):
+            ctx, quant = 2048, "Q4_K_M"
+            notes.append("Q4_K_M fits at 2048 context")
+        elif fits(3, 2048):
+            ctx, quant = 2048, "Q3_K_M"
+            notes.append("Q4_K_M does not fit; stepped down to Q3_K_M")
+        else:
+            ctx, quant = 2048, "Q2_K"
+            notes.append("Q3_K_M does not fit; stepped down to Q2_K")
+
+    if quant != "Q4_K_M" and ctx > 2048:
+        ctx = 2048
         notes.append("context reduced to 2048 for the smaller quant")
 
     # A larger physical batch raises prefill throughput; keep it moderate on CPU.
