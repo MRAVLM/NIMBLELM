@@ -242,15 +242,17 @@ def plan_inference(
     mobile = target != "desktop"
     warnings = list(model.warnings)
     geometry_known = all((model.layers, model.kv_heads, model.key_dim, model.value_dim))
-    if kv_type == "f16":
-        kv_per_head = 2 * (model.key_dim + model.value_dim)
-    else:
-        # q8_0 stores a 2-byte scale per 32 values; account for row padding too.
-        kv_per_head = (math.ceil(model.key_dim / 32) + math.ceil(model.value_dim / 32)) * 34
-    allocated_context = math.ceil(context / 256) * 256
-    kv_bytes = math.ceil(
-        model.attention_layers * model.kv_heads * kv_per_head * allocated_context * slots
-    )
+    def kv_for(ctx: int, slots_n: int, kv: str) -> int | None:
+        if not geometry_known:
+            return None
+        if kv == "f16":
+            per_head = 2 * (model.key_dim + model.value_dim)
+        else:
+            per_head = (math.ceil(model.key_dim / 32) + math.ceil(model.value_dim / 32)) * 34
+        return math.ceil(model.attention_layers * model.kv_heads * per_head * math.ceil(ctx / 256) * 256 * slots_n)
+
+    kv_bytes = kv_for(context, slots, kv_type)
+    kv_bytes = 0 if kv_bytes is None else kv_bytes
     state_bytes = model.recurrent_bytes_per_slot * slots
     checkpoint_bytes = state_bytes * 4
     prompt_cache = 256 * MIB
@@ -261,6 +263,27 @@ def plan_inference(
     total = (
         model.weights_bytes + projector + kv_bytes + state_bytes + checkpoint_bytes + prompt_cache + runtime + scratch
     )
+
+    # Options that reduce resource use while keeping weights unchanged.
+    reduction_options: list[dict[str, Any]] = []
+    if geometry_known:
+        def option_total(ctx: int, slots_n: int, kv: str) -> float:
+            kvb = kv_for(ctx, slots_n, kv) or 0
+            st = model.recurrent_bytes_per_slot * slots_n
+            cp = st * 4
+            return (model.weights_bytes + projector + kvb + st + cp + prompt_cache + runtime + scratch) / GIB
+        if context > 2048:
+            reduction_options.append({"action": "reduce context to 2048", "new_total_gib": round(option_total(2048, slots, kv_type), 3),
+                                     "savings_gib": round(total / GIB - option_total(2048, slots, kv_type), 3)})
+        if kv_type == "f16":
+            reduction_options.append({"action": "quantize KV to q8_0", "new_total_gib": round(option_total(context, slots, "q8_0"), 3),
+                                     "savings_gib": round(total / GIB - option_total(context, slots, "q8_0"), 3)})
+        if slots > 1:
+            reduction_options.append({"action": "use one slot", "new_total_gib": round(option_total(context, 1, kv_type), 3),
+                                     "savings_gib": round(total / GIB - option_total(context, 1, kv_type), 3)})
+        if context > 2048 and kv_type == "f16":
+            reduction_options.append({"action": "context 2048 + q8_0 KV", "new_total_gib": round(option_total(2048, slots, "q8_0"), 3),
+                                     "savings_gib": round(total / GIB - option_total(2048, slots, "q8_0"), 3)})
     incomplete = not geometry_known or any("incomplete" in w or "Unknown recurrent" in w for w in warnings)
     blocked = total > memory_gib * GIB or bool(model.context_limit and context > model.context_limit)
     if model.context_limit and context > model.context_limit:
@@ -306,6 +329,7 @@ def plan_inference(
         "ollama_options": {"num_ctx": context, "num_batch": batch, "num_thread": threads},
         "changes_weights": False, "changes_thinking": False, "changes_sampling": False,
         "quality_gate_required": kv_type != "f16", "warnings": warnings,
+        "reduction_options": reduction_options,
         "mobile_runtimes": [
             "llama.cpp Android/Termux", "MLC LLM Android/iOS (requires supported model conversion/compilation)",
         ] if mobile else [],
