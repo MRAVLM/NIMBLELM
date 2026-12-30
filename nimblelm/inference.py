@@ -234,6 +234,7 @@ def installed_models(base_url: str = "http://127.0.0.1:11434") -> list[ModelProf
 def plan_inference(
     model: ModelProfile, *, memory_gib: float, context: int = 8192, slots: int = 1,
     target: str = "desktop", kv_type: str = "f16", threads: int = 4, vision: bool = False,
+    draft_model: str | None = None, draft_tokens: int = 0,
 ) -> dict[str, Any]:
     """Plan unchanged local weights under an explicit working-set budget.
 
@@ -345,6 +346,8 @@ def plan_inference(
              "--threads-batch", str(threads), "--batch-size", str(batch), "--ubatch-size", str(ubatch), "--cache-type-k", kv_type,
              "--cache-type-v", kv_type, "--poll", "0", "--cache-ram", "256", "--cache-reuse", "256",
              "--ctx-checkpoints", "4", "--offline"]
+    if draft_model:
+        flags += ["--model-draft", draft_model, "--draft", str(draft_tokens or 4)]
     # No generic --flash-attn on/--gpu-layers all claim on mobile: backend support varies.
     if not mobile:
         flags += ["--flash-attn", "on", "--n-gpu-layers", "auto"]
@@ -370,6 +373,7 @@ def plan_inference(
         "llama_cpp_flags": flags,
         "ollama_options": {"num_ctx": context, "num_batch": batch, "num_thread": threads},
         "changes_weights": False, "changes_thinking": False, "changes_sampling": False,
+        "draft_model": draft_model, "draft_tokens": draft_tokens if draft_model else 0,
         "quality_gate_required": kv_type != "f16", "warnings": warnings,
         "reduction_options": reduction_options,
         "auto_reduced": auto_reduced,

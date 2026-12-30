@@ -100,6 +100,7 @@ def cmd_plan(args) -> int:
         plan = plan_inference(
             model, memory_gib=budget, context=context, slots=slots, target=args.target,
             kv_type=kv_type, threads=args.threads, vision=args.vision,
+            draft_model=getattr(args, "draft_model", None), draft_tokens=getattr(args, "draft_tokens", 0),
         )
     except (OSError, ValueError) as exc:
         print(f"Inference plan failed: {exc}", file=sys.stderr)
@@ -161,6 +162,8 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--vision", action="store_true")
     plan.add_argument("--compact", action="store_true", help="Use a smaller context, q8_0 KV and one slot to reduce resource use")
     plan.add_argument("--minimal", action="store_true", help="Use the smallest context, q8_0 KV and one slot")
+    plan.add_argument("--draft-model", help="Optional smaller draft model for speculative decoding")
+    plan.add_argument("--draft-tokens", type=int, default=4, help="Guessed tokens per speculative step")
     plan.set_defaults(func=cmd_plan)
 
     verify = sub.add_parser("verify-inference", help="Reject invalid/unmatched benchmarks or quality regressions")
