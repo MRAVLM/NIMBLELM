@@ -83,7 +83,12 @@ def optimize(model_id: str, hw: HardwareProfile) -> OptimConfig:
         notes.append("context reduced to 2048 for the smaller quant")
 
     # A larger physical batch raises prefill throughput; keep it moderate on CPU.
-    physical_batch = 512 if (gpu or ram >= 8.0) else 256
+    if gpu or ram >= 8.0:
+        physical_batch = 512
+    elif ram >= 4.0:
+        physical_batch = 256
+    else:
+        physical_batch = 128
     kv_quant = "q8_0" if (gpu or ram < 16.0) else "f16"
     notes.append(f"threads={threads}, physical_batch={physical_batch}, ctx={ctx}")
     notes.append(f"KV cache {kv_quant} (quantized only when capacity helps)")

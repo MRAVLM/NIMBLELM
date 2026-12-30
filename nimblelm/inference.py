@@ -275,6 +275,9 @@ def plan_inference(
         if context > 2048:
             reduction_options.append({"action": "reduce context to 2048", "new_total_gib": round(option_total(2048, slots, kv_type), 3),
                                      "savings_gib": round(total / GIB - option_total(2048, slots, kv_type), 3)})
+        if context > 1024:
+            reduction_options.append({"action": "reduce context to 1024", "new_total_gib": round(option_total(1024, slots, kv_type), 3),
+                                     "savings_gib": round(total / GIB - option_total(1024, slots, kv_type), 3)})
         if kv_type == "f16":
             reduction_options.append({"action": "quantize KV to q8_0", "new_total_gib": round(option_total(context, slots, "q8_0"), 3),
                                      "savings_gib": round(total / GIB - option_total(context, slots, "q8_0"), 3)})
@@ -284,6 +287,13 @@ def plan_inference(
         if context > 2048 and kv_type == "f16":
             reduction_options.append({"action": "context 2048 + q8_0 KV", "new_total_gib": round(option_total(2048, slots, "q8_0"), 3),
                                      "savings_gib": round(total / GIB - option_total(2048, slots, "q8_0"), 3)})
+        # Fixed reserves that can be trimmed on tight budgets.
+        reduction_options.append({"action": "disable checkpoints", "new_total_gib": round((total - checkpoint_bytes) / GIB, 3),
+                                 "savings_gib": round(checkpoint_bytes / GIB, 3)})
+        reduction_options.append({"action": "reduce prompt cache to 64 MiB", "new_total_gib": round((total - (prompt_cache - 64 * MIB)) / GIB, 3),
+                                 "savings_gib": round((prompt_cache - 64 * MIB) / GIB, 3)})
+        reduction_options.append({"action": "reduce scratch to 64 MiB", "new_total_gib": round((total - (scratch - 64 * MIB)) / GIB, 3),
+                                 "savings_gib": round((scratch - 64 * MIB) / GIB, 3)})
     incomplete = not geometry_known or any("incomplete" in w or "Unknown recurrent" in w for w in warnings)
     blocked = total > memory_gib * GIB or bool(model.context_limit and context > model.context_limit)
     if model.context_limit and context > model.context_limit:
