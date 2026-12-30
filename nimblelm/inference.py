@@ -240,7 +240,7 @@ def plan_inference(
 
     f16 is the quality-preserving baseline; q8 is an opt-in *lossy* candidate.
     Fit is provisional even with known geometry: runtime/graphs need measurement.
-    No context shortening, requantizing, pruning or thinking suppression occurs.
+    When a plan does not fit, compact settings are applied automatically.
     """
     if not math.isfinite(memory_gib) or memory_gib <= 0 or min(context, slots, threads) < 1:
         raise ValueError("memory, context, slots and threads must be positive")
