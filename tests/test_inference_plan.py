@@ -85,6 +85,15 @@ def test_context_limit_is_not_silently_extended() -> None:
     assert plan_inference(dense_profile(), memory_gib=100, context=65536)["status"] == "blocked"
 
 
+def test_memory_blocked_plan_auto_reduces_and_reports_status() -> None:
+    plan = plan_inference(dense_profile(), memory_gib=4, context=8192)
+    assert plan["auto_reduced"] is True
+    assert plan["status"] in ("blocked", "estimated_fit", "needs_measurement")
+    assert plan["context_per_slot"] == 2048
+    assert plan["kv_type"] == "q8_0"
+    assert plan["slots"] == 1
+
+
 @pytest.mark.parametrize("budget", [0, -1, float("nan"), float("inf")])
 def test_invalid_budgets_are_rejected(budget: float) -> None:
     with pytest.raises(ValueError, match="must be positive"):
