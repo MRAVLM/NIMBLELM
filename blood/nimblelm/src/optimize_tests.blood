@@ -85,3 +85,25 @@ test "small cpu budget steps down quantization before context" {
     assert cfg.kv_quant == "q8_0"
     assert cfg.n_gpu_layers == 0
 }
+
+test "ollama options mirror the chosen config" {
+    let gpu = to_ollama_options(optimize("qwen3-4b", gpu_profile()))
+    assert gpu.num_ctx == 4096
+    assert gpu.num_batch == 512
+    assert gpu.num_thread == 4
+    assert gpu.num_gpu is .Some(99)
+
+    let hw = HardwareProfile {
+        cpu_physical_cores: 1,
+        cpu_cores: 2,
+        ram_total_gb: 4.0,
+        ram_available_gb: 3.9,
+        vram_total_gb: .None,
+        vram_available_gb: .None,
+    }
+    let cpu = to_ollama_options(optimize("qwen3-1.7b", hw))
+    assert cpu.num_ctx == 2048
+    assert cpu.num_batch == 128
+    assert cpu.num_thread == 1
+    assert cpu.num_gpu is .None
+}

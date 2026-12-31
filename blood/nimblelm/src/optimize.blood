@@ -215,3 +215,22 @@ pub fn to_llama_cpp_flags(cfg: OptimConfig) -> Vec<str> {
     if cfg.cpu_moe { flags.push("--cpu-moe") }
     flags
 }
+
+@derive(Copy)
+pub struct OllamaOptions {
+    pub num_ctx: u64
+    pub num_batch: u64
+    pub num_thread: u64
+    pub num_gpu: Option<u64>
+}
+
+/// Subset of Ollama options that mirrors the chosen config.
+pub fn to_ollama_options(cfg: OptimConfig) -> OllamaOptions {
+    let num_gpu: Option<u64> = if cfg.n_gpu_layers > 0 { .Some(cfg.n_gpu_layers) } else { .None }
+    OllamaOptions {
+        num_ctx: cfg.ctx,
+        num_batch: cfg.physical_batch,
+        num_thread: cfg.threads,
+        num_gpu: num_gpu,
+    }
+}

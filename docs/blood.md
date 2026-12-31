@@ -14,9 +14,9 @@ a pure-Blood package with `caps: []`, no C, no FFI and no Python.
   `detect_scripts`.
 - `optimize.blood` from `nimblelm/optimize.py` and
   `nimblelm/hardware.py::estimate_fit`:
-  `params_from_id`, `estimate_fit`, `optimize`, `to_llama_cpp_flags`.
+  `params_from_id`, `estimate_fit`, `optimize`, `to_llama_cpp_flags`, `to_ollama_options`.
 
-Tests: 9 Blood tests pass (`text` + `optimize`).
+Tests: 10 Blood tests pass (`text` + `optimize`).
 
 ## Run
 
