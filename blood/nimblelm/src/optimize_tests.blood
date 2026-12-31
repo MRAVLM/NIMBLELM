@@ -1,0 +1,87 @@
+namespace nimblelm
+
+priv fn flag_after(flags: Vec<str>, name: str) -> str {
+    for i in 0u64..flags.len() {
+        if flags[i] == name { return flags[i + 1].clone() }
+    }
+    ""
+}
+
+priv fn gpu_profile() -> HardwareProfile {
+    HardwareProfile {
+        cpu_physical_cores: 6,
+        cpu_cores: 12,
+        ram_total_gb: 16.0,
+        ram_available_gb: 14.0,
+        vram_total_gb: .Some(8.0),
+        vram_available_gb: .Some(7.5),
+    }
+}
+
+test "params_from_id reads model sizes" {
+    assert std.f64.abs(params_from_id("qwen3-1.7b") - 1.7) < 0.000001
+    assert params_from_id("qwen3-4b") == 4.0
+    assert std.f64.abs(params_from_id("qwen3-0.6b") - 0.6) < 0.000000001
+    assert params_from_id("unknown") == 3.0
+}
+
+test "gpu config keeps Q4_K_M, f16 KV and smaller ubatch" {
+    let cfg = optimize("qwen3-4b", gpu_profile())
+    assert cfg.quant == "Q4_K_M"
+    assert cfg.ctx == 4096
+    assert cfg.threads == 4
+    assert cfg.prefill_threads == 6
+    assert cfg.physical_batch == 512
+    assert cfg.ubatch == 256
+    assert cfg.kv_quant == "f16"
+    assert cfg.n_gpu_layers == 99
+    let flags = to_llama_cpp_flags(cfg)
+    assert flags.contains("--threads-batch")
+    assert flags.contains("--ubatch-size")
+    assert flags.contains("--cache-reuse")
+    assert flags.contains("--ctx-checkpoints")
+    assert flags.contains("--cache-ram")
+    assert flag_after(flags, "--ubatch-size") == "256"
+    assert flag_after(flags, "--cache-type-k") == "f16"
+    assert flag_after(flags, "--flash-attn") == "on"
+}
+
+test "tight memory uses q8_0 KV cache" {
+    let hw = HardwareProfile {
+        cpu_physical_cores: 2,
+        cpu_cores: 4,
+        ram_total_gb: 4.0,
+        ram_available_gb: 4.0,
+        vram_total_gb: .Some(4.0),
+        vram_available_gb: .Some(3.0),
+    }
+    let cfg = optimize("qwen3-4b", hw)
+    assert cfg.kv_quant == "q8_0"
+    let flags = to_llama_cpp_flags(cfg)
+    assert flag_after(flags, "--cache-type-k") == "q8_0"
+}
+
+test "moe model adds --cpu-moe" {
+    let cfg = optimize("qwen3-4b-a3b", gpu_profile())
+    assert cfg.cpu_moe
+    let flags = to_llama_cpp_flags(cfg)
+    assert flags.contains("--cpu-moe")
+}
+
+test "small cpu budget steps down quantization before context" {
+    let hw = HardwareProfile {
+        cpu_physical_cores: 1,
+        cpu_cores: 2,
+        ram_total_gb: 4.0,
+        ram_available_gb: 3.9,
+        vram_total_gb: .None,
+        vram_available_gb: .None,
+    }
+    let cfg = optimize("qwen3-1.7b", hw)
+    assert cfg.quant == "Q4_K_M"
+    assert cfg.ctx == 2048
+    assert cfg.physical_batch == 128
+    assert cfg.ubatch == 128
+    assert cfg.kv_quant == "q8_0"
+    assert cfg.n_gpu_layers == 0
+}

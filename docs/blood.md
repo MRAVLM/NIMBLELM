@@ -6,14 +6,17 @@ a pure-Blood package with `caps: []`, no C, no FFI and no Python.
 
 ## Current scope
 
-`blood/nimblelm` ports the native text hot paths from
-`rust/nimblelm-core/src/text.rs`:
+`blood/nimblelm` currently ports:
 
-- `normalize_persian`: Arabic forms/digits, whitespace collapse, trim.
-  NFC composition is not applied; precomposed Persian input matches the Rust core.
-- `has_persian`, `char_stats`, `has_rtl`
-- `clean_generated_text`
-- `detect_scripts`
+- `text.blood` from `rust/nimblelm-core/src/text.rs`:
+  `normalize_persian` (no NFC; precomposed Persian matches the Rust core),
+  `has_persian`, `char_stats`, `has_rtl`, `clean_generated_text`,
+  `detect_scripts`.
+- `optimize.blood` from `nimblelm/optimize.py` and
+  `nimblelm/hardware.py::estimate_fit`:
+  `params_from_id`, `estimate_fit`, `optimize`, `to_llama_cpp_flags`.
+
+Tests: 9 Blood tests pass (`text` + `optimize`).
 
 ## Run
 
@@ -32,7 +35,7 @@ $ blood test --engine vm      # native engine needs Clang 16+
 The rest of the inference stack is still Python/Rust:
 
 - GGUF header parsing and `plan_inference`
-- `optimize` and hardware detection
+- hardware detection (OS, subprocess, GPU probes)
 - model registry, quality gate, benchmarks
 - gateway SSE relay (`relay.rs`) and Python gateway services
 
