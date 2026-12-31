@@ -1,0 +1,195 @@
+namespace nimblelm
+
+priv fn push_str_bytes(mut b: std.bytes.Bytes, s: str) {
+    b.push_u64_le(s.len())
+    b.push_str(s)
+}
+
+priv fn push_u32_kv(mut b: std.bytes.Bytes, key: str, value: u32) {
+    push_str_bytes(mut b, key)
+    b.push_u32_le(4)
+    b.push_u32_le(value)
+}
+
+priv fn push_u64_kv(mut b: std.bytes.Bytes, key: str, value: u64) {
+    push_str_bytes(mut b, key)
+    b.push_u32_le(10)
+    b.push_u64_le(value)
+}
+
+priv fn push_text_kv(mut b: std.bytes.Bytes, key: str, value: str) {
+    push_str_bytes(mut b, key)
+    b.push_u32_le(8)
+    push_str_bytes(mut b, value)
+}
+
+priv fn sample_gguf(include_parameter_count: bool) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    b.push_str("GGUF")
+    b.push_u32_le(3)
+    b.push_u64_le(1)
+    // entries: 9 metadata entries plus optional parameter count.
+    b.push_u64_le(if include_parameter_count { 10 } else { 9 })
+    push_text_kv(mut b, "general.architecture", "qwen3")
+    if include_parameter_count {
+        push_u64_kv(mut b, "general.parameter_count", 1000000000)
+    }
+    push_u32_kv(mut b, "qwen3.block_count", 4)
+    push_u32_kv(mut b, "qwen3.attention.head_count", 4)
+    push_u32_kv(mut b, "qwen3.embedding_length", 128)
+    push_u32_kv(mut b, "qwen3.attention.head_count_kv", 2)
+    push_u32_kv(mut b, "qwen3.key_length", 32)
+    push_u32_kv(mut b, "qwen3.value_length", 32)
+    push_u32_kv(mut b, "qwen3.context_length", 4096)
+    push_str_bytes(mut b, "qwen3.attention.recurrent_layers")
+    b.push_u32_le(9)
+    b.push_u32_le(7)
+    b.push_u64_le(4)
+    b.push_byte(0)
+    b.push_byte(0)
+    b.push_byte(0)
+    b.push_byte(0)
+    // tensor header: name, 2 dimensions 2 x 3, type, offset.
+    push_str_bytes(mut b, "w")
+    b.push_u32_le(2)
+    b.push_u64_le(2)
+    b.push_u64_le(3)
+    b.push_u32_le(0)
+    b.push_u64_le(0)
+    b
+}
+
+priv fn bytes_view(b: std.bytes.Bytes) -> [u8] {
+    b.view_of()
+}
+
+test "gguf parser reads metadata and counts tensor parameters" {
+    let b = sample_gguf(true)
+    let m = parse_gguf(bytes_view(b))?
+    assert m.version == 3
+    assert m.tensor_count == 1
+    assert m.parameter_count == 6
+    assert meta_u64(m, "general.parameter_count") is .Some(1000000000)
+    assert meta_text(m, "general.architecture") is .Some("qwen3")
+    assert meta_u64(m, "qwen3.block_count") is .Some(4)
+    let rec = m.arrays.lookup("qwen3.attention.recurrent_layers") ?? []
+    assert rec.len() == 4
+    assert rec[0] == 0.0
+}
+
+test "gguf parser defaults parameter count from tensor dimensions" {
+    let b = sample_gguf(false)
+    let m = parse_gguf(bytes_view(b))?
+    assert m.parameter_count == 6
+    assert meta_u64(m, "general.parameter_count") is .Some(6)
+}
+
+test "gguf parser refuses bad magic and truncation" {
+    let bad = try {
+        let _ = parse_gguf([0u8, 0, 0, 0])?
+        true
+    } catch {
+        std.Malformed { .. } => false
+    }
+    assert !bad
+    let short = try {
+        let _ = parse_gguf([71u8, 71, 85, 70, 3, 0, 0, 0])?
+        true
+    } catch {
+        std.Malformed { .. } => false
+    }
+    assert !short
+}
+
+test "plan reports blocked context limit and reductions" {
+    let b = sample_gguf(true)
+    let m = parse_gguf(bytes_view(b))?
+    let model = model_from_metadata_simple("test.gguf", m, 100 * 1048576)?
+    let plan = plan_inference(model, PlanOptions {
+        memory_gib: 2.0,
+        context: 8192,
+        slots: 2,
+        target: "desktop",
+        kv_type: "f16",
+        threads: 4,
+        vision: false,
+        draft_model: .None,
+        draft_tokens: 0,
+    })?
+    assert plan.status == "blocked"
+    assert !plan.auto_reduced
+    assert plan.context_per_slot == 8192
+    assert plan.slots == 2
+    assert plan.kv_type == "f16"
+    assert !plan.quality_gate_required
+    let kv = plan.memory.kv_gib ?? -1.0
+    assert kv == 0.016
+    assert plan.memory.total_estimate_gib == 1.113
+    assert plan.reduction_options.len() == 8
+    assert plan.reduction_options[0].action == "reduce context to 2048"
+    assert plan.reduction_options[0].new_total_gib == 1.102
+    assert plan.lower_bounds.len() == 5
+    assert plan.lower_bounds[0].bits == 16
+    assert plan.lower_bounds[0].gib == 1.863
+    assert plan.ollama_options.num_ctx == 8192
+    assert plan.ollama_options.num_batch == 512
+    assert plan.ollama_options.num_thread == 4
+    assert plan.llama_cpp_flags.contains("--flash-attn")
+    assert plan.llama_cpp_flags.contains("--offline")
+    assert plan.warnings.len() == 3
+}
+
+test "plan auto reduces compact settings when geometry is known" {
+    let b = sample_gguf(true)
+    let m = parse_gguf(bytes_view(b))?
+    let model = model_from_metadata_simple("test.gguf", m, 100 * 1048576)?
+    let plan = plan_inference(model, PlanOptions {
+        memory_gib: 0.1,
+        context: 2048,
+        slots: 1,
+        target: "desktop",
+        kv_type: "f16",
+        threads: 4,
+        vision: false,
+        draft_model: .None,
+        draft_tokens: 0,
+    })?
+    assert plan.auto_reduced
+    assert plan.context_per_slot == 2048
+    assert plan.slots == 1
+    assert plan.kv_type == "q8_0"
+    assert plan.quality_gate_required
+    assert plan.status == "blocked"
+    assert plan.reduction_options.len() == 0
+    assert plan.memory.checkpoint_reserve_gib == 0.0
+    assert plan.memory.prompt_cache_limit_gib == 0.0625
+    assert plan.memory.scratch_reserve_gib == 0.0625
+    assert plan.memory.total_estimate_gib == 0.724
+    assert plan.ollama_options.num_ctx == 2048
+    assert plan.llama_cpp_flags[1] == "2048"
+    assert plan.llama_cpp_flags[plan.llama_cpp_flags.len() - 4] == "--flash-attn"
+}
+
+test "fitted mobile plan omits desktop-only flags" {
+    let b = sample_gguf(true)
+    let m = parse_gguf(bytes_view(b))?
+    let model = model_from_metadata_simple("test.gguf", m, 100 * 1048576)?
+    let plan = plan_inference(model, PlanOptions {
+        memory_gib: 8.0,
+        context: 2048,
+        slots: 1,
+        target: "android",
+        kv_type: "f16",
+        threads: 2,
+        vision: false,
+        draft_model: .None,
+        draft_tokens: 0,
+    })?
+    assert plan.status == "estimated_fit"
+    assert !plan.auto_reduced
+    assert plan.ollama_options.num_batch == 256
+    assert plan.llama_cpp_flags.contains("--cache-type-k")
+    let has_flash = plan.llama_cpp_flags.contains("--flash-attn")
+    assert !has_flash
+    assert plan.mobile_runtimes.len() == 2
+}

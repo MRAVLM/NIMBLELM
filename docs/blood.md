@@ -15,8 +15,15 @@ a pure-Blood package with `caps: []`, no C, no FFI and no Python.
 - `optimize.blood` from `nimblelm/optimize.py` and
   `nimblelm/hardware.py::estimate_fit`:
   `params_from_id`, `estimate_fit`, `optimize`, `to_llama_cpp_flags`, `to_ollama_options`.
+- `gguf.blood` from `nimblelm/inference.py` GGUF header parsing:
+  `parse_gguf` (v2/v3, scalar/string/array metadata, tokenizer skip, tensor
+  parameter count from dimensions), `meta_u64`, `meta_int`, `meta_text`.
+- `plan.blood` from `nimblelm/inference.py`:
+  `model_from_metadata`, `plan_inference` core (geometry, KV estimate, memory
+  breakdown, reductions, compact auto-reduction, warnings, flags, Ollama
+  options, lower bounds, mobile runtimes).
 
-Tests: 10 Blood tests pass (`text` + `optimize`).
+Tests: 16 Blood tests pass (`text` + `optimize` + `gguf` + `plan`).
 
 ## Run
 

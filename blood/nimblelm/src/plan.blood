@@ -1,0 +1,463 @@
+namespace nimblelm
+
+// Core metadata-driven inference planning ported from nimblelm/inference.py.
+// Pure Blood: no filesystem, network or process capabilities are used here.
+
+pub struct ModelProfile {
+    pub model_id: str
+    pub architecture: str
+    pub parameters: u64
+    pub weights_bytes: u64
+    pub context_limit: u64
+    pub layers: u64
+    pub attention_layers: u64
+    pub kv_heads: u64
+    pub key_dim: u64
+    pub value_dim: u64
+    pub recurrent_bytes_per_slot: u64
+    pub projector_bytes: u64
+    pub experts: u64
+    pub experts_used: u64
+    pub quantization: str
+    pub capabilities: Vec<str>
+    pub weight_path: Option<str>
+    pub projector_path: Option<str>
+    pub warnings: Vec<str>
+}
+
+fn arch_key(arch: str, suffix: str) -> str {
+    "$arch.$suffix"
+}
+
+fn get_u64(m: Metadata, key: str, default: u64) -> u64 {
+    if meta_int(m, key) is .Some(v) {
+        if v > 0 { return v.to_u64() }
+        0
+    } else {
+        default
+    }
+}
+
+fn number(m: Metadata, arch: str, suffix: str, default: u64, mut warnings: Vec<str>) -> u64 {
+    let key = arch_key(arch, suffix)
+    if m.arrays.lookup(key) is .Some(values) {
+        warnings.push("Variable per-layer $suffix: using maximum; allocation estimate incomplete.")
+        let best = default
+        for v in values {
+            if v > 0.0 && v.to_u64() > best { best = v.to_u64() }
+        }
+        return best
+    }
+    get_u64(m, key, default)
+}
+
+pub fn model_from_metadata(
+    model_id: str,
+    m: Metadata,
+    weights_bytes: u64,
+    projector_bytes: u64,
+    quantization: str,
+    capabilities: Vec<str>,
+    weight_path: Option<str>,
+    projector_path: Option<str>,
+) -> ModelProfile fails { std.Malformed } {
+    let arch = if meta_text(m, "general.architecture") is .Some(a) { a } else { "unknown" }
+    let warnings: Vec<str> = []
+
+    let layers = get_u64(m, arch_key(arch, "block_count"), 0)
+    let interval = get_u64(m, arch_key(arch, "full_attention_interval"), 0)
+    let recurrent_key = arch_key(arch, "attention.recurrent_layers")
+    let recurrent_count: u64 = if m.arrays.lookup(recurrent_key) is .Some(values) {
+        let count: u64 = 0
+        for v in values {
+            if v != 0.0 { count += 1 }
+        }
+        if count > 0 { count } else if interval > 0 { layers - layers / interval } else { 0 }
+    } else if interval > 0 {
+        layers - layers / interval
+    } else {
+        0
+    }
+    if recurrent_count > layers { fail std.Malformed { at: 0 } }
+    let heads = number(m, arch, "attention.head_count", 0, mut warnings)
+    let embedding = get_u64(m, arch_key(arch, "embedding_length"), 0)
+    let head_dim = if heads > 0 { embedding / heads } else { 0 }
+    let state_bytes: u64 = 0
+    if recurrent_count > 0 {
+        if arch == "qwen35" || arch == "qwen35moe" || arch == "qwen3next" {
+            let inner = get_u64(m, arch_key(arch, "ssm.inner_size"), 0)
+            let rank = get_u64(m, arch_key(arch, "ssm.time_step_rank"), 0)
+            let state = get_u64(m, arch_key(arch, "ssm.state_size"), 0)
+            let groups = get_u64(m, arch_key(arch, "ssm.group_count"), 0)
+            let kernel = get_u64(m, arch_key(arch, "ssm.conv_kernel"), 0)
+            if inner > 0 && rank > 0 && state > 0 && groups > 0 && kernel > 0 {
+                state_bytes = recurrent_count * 4 * (inner * state + (kernel - 1) * (inner + 2 * groups * state))
+            } else {
+                warnings.push("Recurrent state metadata incomplete; measured engine memory is required.")
+            }
+        } else {
+            warnings.push("Unknown recurrent-state allocation; memory estimate is incomplete.")
+        }
+        warnings.push("Recurrent checkpoint copies and graph buffers depend on engine settings.")
+    }
+    let attention_layers = layers - recurrent_count
+    let key = number(m, arch, "attention.key_length", head_dim, mut warnings)
+    let value = number(m, arch, "attention.value_length", head_dim, mut warnings)
+    let kv_heads = number(m, arch, "attention.head_count_kv", heads, mut warnings)
+    if layers == 0 || kv_heads == 0 || key == 0 || value == 0 {
+        warnings.push("Attention geometry incomplete: KV estimate is unavailable, not zero.")
+    }
+    if arch == "mamba" || arch == "mamba2" || arch == "rwkv6" || arch == "rwkv6qwen2" || arch == "rwkv7" {
+        warnings.push("Pure recurrent architecture: allocation estimate incomplete; measure with the engine.")
+    }
+    let expert_key = arch_key(arch, "expert_count")
+    let num_experts_key = arch_key(arch, "num_experts")
+    let experts = if get_u64(m, expert_key, 0) > 0 { get_u64(m, expert_key, 0) } else { get_u64(m, num_experts_key, 0) }
+    let used_key = arch_key(arch, "expert_used_count")
+    let per_tok_key = arch_key(arch, "num_experts_per_tok")
+    let experts_used = if get_u64(m, used_key, 0) > 0 { get_u64(m, used_key, 0) } else { get_u64(m, per_tok_key, 0) }
+    if experts > 0 && experts_used == 0 {
+        warnings.push("MoE routing metadata incomplete: expert cache cannot be sized.")
+    }
+    let parameters = if meta_int(m, "general.parameter_count") is .Some(v) { if v > 0 { v.to_u64() } else { 0 } } else { 0 }
+    let context_limit = get_u64(m, arch_key(arch, "context_length"), 0)
+    ModelProfile {
+        model_id: model_id.clone(),
+        architecture: arch.clone(),
+        parameters: parameters,
+        weights_bytes: weights_bytes,
+        context_limit: context_limit,
+        layers: layers,
+        attention_layers: attention_layers,
+        kv_heads: kv_heads,
+        key_dim: key,
+        value_dim: value,
+        recurrent_bytes_per_slot: state_bytes,
+        projector_bytes: projector_bytes,
+        experts: experts,
+        experts_used: experts_used,
+        quantization: quantization.clone(),
+        capabilities: capabilities.clone(),
+        weight_path: weight_path.clone(),
+        projector_path: projector_path.clone(),
+        warnings: warnings,
+    }
+}
+
+pub fn model_from_metadata_simple(model_id: str, m: Metadata, weights_bytes: u64) -> ModelProfile fails { std.Malformed } {
+    model_from_metadata(model_id, m, weights_bytes, 0, "unknown", [], .None, .None)?
+}
+
+pub struct PlanOptions {
+    pub memory_gib: f64
+    pub context: u64
+    pub slots: u64
+    pub target: str
+    pub kv_type: str
+    pub threads: u64
+    pub vision: bool
+    pub draft_model: Option<str>
+    pub draft_tokens: u64
+}
+
+pub struct ReductionOption {
+    pub action: str
+    pub new_total_gib: f64
+    pub savings_gib: f64
+}
+
+pub struct MemoryBreakdown {
+    pub existing_weights_gib: f64
+    pub projector_gib: f64
+    pub kv_gib: Option<f64>
+    pub recurrent_state_gib: f64
+    pub runtime_reserve_gib: f64
+    pub checkpoint_reserve_gib: f64
+    pub prompt_cache_limit_gib: f64
+    pub scratch_reserve_gib: f64
+    pub total_estimate_gib: f64
+}
+
+@derive(Copy)
+pub struct LowerBound {
+    pub bits: u64
+    pub gib: f64
+}
+
+@derive(Copy)
+pub struct OllamaPlanOptions {
+    pub num_ctx: u64
+    pub num_batch: u64
+    pub num_thread: u64
+}
+
+pub struct InferencePlan {
+    pub model_id: str
+    pub target: str
+    pub memory_gib: f64
+    pub context_per_slot: u64
+    pub slots: u64
+    pub kv_type: str
+    pub status: str
+    pub memory: MemoryBreakdown
+    pub lower_bounds: Vec<LowerBound>
+    pub llama_cpp_flags: Vec<str>
+    pub ollama_options: OllamaPlanOptions
+    pub changes_weights: bool
+    pub changes_thinking: bool
+    pub changes_sampling: bool
+    pub draft_model: Option<str>
+    pub draft_tokens: u64
+    pub quality_gate_required: bool
+    pub warnings: Vec<str>
+    pub reduction_options: Vec<ReductionOption>
+    pub auto_reduced: bool
+    pub mobile_runtimes: Vec<str>
+}
+
+fn ceil_div(a: u64, b: u64) -> u64 {
+    (a + b - 1) / b
+}
+
+fn round3(x: f64) -> f64 {
+    std.f64.round(x * 1000.0) / 1000.0
+}
+
+fn kv_for(model: ModelProfile, ctx: u64, slots: u64, kv: str) -> Option<u64> {
+    if model.layers == 0 || model.kv_heads == 0 || model.key_dim == 0 || model.value_dim == 0 {
+        return .None
+    }
+    let per_head = if kv == "f16" {
+        2 * (model.key_dim + model.value_dim)
+    } else {
+        (ceil_div(model.key_dim, 32) + ceil_div(model.value_dim, 32)) * 34
+    }
+    .Some(model.attention_layers * model.kv_heads * per_head * ceil_div(ctx, 256) * 256 * slots)
+}
+
+fn total_bytes(model: ModelProfile, projector: u64, kv_bytes: u64, state_bytes: u64, checkpoint_bytes: u64, prompt_cache: u64, runtime: u64, scratch: u64) -> u64 {
+    model.weights_bytes + projector + kv_bytes + state_bytes + checkpoint_bytes + prompt_cache + runtime + scratch
+}
+
+fn option_total(model: ModelProfile, projector: u64, runtime: u64, scratch: u64, prompt_cache: u64, ctx: u64, slots: u64, kv: str) -> f64 {
+    let kvb = if kv_for(model, ctx, slots, kv) is .Some(v) { v } else { 0 }
+    let st = model.recurrent_bytes_per_slot * slots
+    let cp = st * 4
+    total_bytes(model, projector, kvb, st, cp, prompt_cache, runtime, scratch).to_f64() / GIB
+}
+
+fn add_opt(mut options: Vec<ReductionOption>, model: ModelProfile, projector: u64, runtime: u64, scratch: u64, prompt_cache: u64, total: u64, action: str, ctx: u64, slots: u64, kv: str) {
+    let new_total = option_total(model, projector, runtime, scratch, prompt_cache, ctx, slots, kv)
+    options.push(ReductionOption {
+        action: action.clone(),
+        new_total_gib: round3(new_total),
+        savings_gib: round3(total.to_f64() / GIB - new_total),
+    })
+}
+
+fn add_fixed_opt(mut options: Vec<ReductionOption>, total: u64, action: str, new_total: u64, savings: u64) {
+    options.push(ReductionOption {
+        action: action.clone(),
+        new_total_gib: round3(new_total.to_f64() / GIB),
+        savings_gib: round3(savings.to_f64() / GIB),
+    })
+}
+
+pub fn plan_inference(model: ModelProfile, opts: PlanOptions) -> InferencePlan fails { std.Malformed } {
+    let memory_gib = opts.memory_gib
+    if !std.f64.is_finite(memory_gib) || memory_gib <= 0.0 || opts.context == 0 || opts.slots == 0 || opts.threads == 0 {
+        fail std.Malformed { at: 0 }
+    }
+    if (opts.target != "desktop" && opts.target != "android" && opts.target != "ios")
+        || (opts.kv_type != "f16" && opts.kv_type != "q8_0") {
+        fail std.Malformed { at: 0 }
+    }
+    let mobile = opts.target != "desktop"
+    let warnings = model.warnings.clone()
+    let geometry_known = model.layers != 0 && model.kv_heads != 0 && model.key_dim != 0 && model.value_dim != 0
+    let context = opts.context
+    let slots = opts.slots
+    let kv_type = opts.kv_type.clone()
+    let kv_bytes = if kv_for(model, context, slots, kv_type) is .Some(v) { v } else { 0 }
+    let state_bytes = model.recurrent_bytes_per_slot * slots
+    let checkpoint_bytes = state_bytes * 4
+    let prompt_cache: u64 = 256 * 1048576
+    let runtime: u64 = (if mobile { 384 } else { 512 }) * 1048576
+    let scratch: u64 = (if mobile { 128 } else { 256 }) * 1048576
+    let projector: u64 = if opts.vision { model.projector_bytes } else { 0 }
+    let total = total_bytes(model, projector, kv_bytes, state_bytes, checkpoint_bytes, prompt_cache, runtime, scratch)
+
+    let reduction_options: Vec<ReductionOption> = []
+    if geometry_known {
+        if context > 2048 {
+            add_opt(mut reduction_options, model, projector, runtime, scratch, prompt_cache, total, "reduce context to 2048", 2048, slots, kv_type)
+        }
+        if context > 1024 {
+            add_opt(mut reduction_options, model, projector, runtime, scratch, prompt_cache, total, "reduce context to 1024", 1024, slots, kv_type)
+        }
+        if kv_type == "f16" {
+            add_opt(mut reduction_options, model, projector, runtime, scratch, prompt_cache, total, "quantize KV to q8_0", context, slots, "q8_0")
+        }
+        if slots > 1 {
+            add_opt(mut reduction_options, model, projector, runtime, scratch, prompt_cache, total, "use one slot", context, 1, kv_type)
+        }
+        if context > 2048 && kv_type == "f16" {
+            add_opt(mut reduction_options, model, projector, runtime, scratch, prompt_cache, total, "context 2048 + q8_0 KV", 2048, slots, "q8_0")
+        }
+        add_fixed_opt(mut reduction_options, total, "disable checkpoints", total - checkpoint_bytes, checkpoint_bytes)
+        add_fixed_opt(mut reduction_options, total, "reduce prompt cache to 64 MiB", total - (prompt_cache - 64 * 1048576), prompt_cache - 64 * 1048576)
+        add_fixed_opt(mut reduction_options, total, "reduce scratch to 64 MiB", total - (scratch - 64 * 1048576), scratch - 64 * 1048576)
+    }
+    let incomplete = !geometry_known || has_incomplete(warnings)
+    let context_limit_exceeded = model.context_limit != 0 && context > model.context_limit
+    let blocked0 = total > (memory_gib * GIB).to_u64() || context_limit_exceeded
+    let mut_blocked = blocked0
+    let mut_context = context
+    let mut_slots = slots
+    let mut_kv_type = kv_type.clone()
+    let mut_checkpoint = checkpoint_bytes
+    let mut_prompt_cache = prompt_cache
+    let mut_scratch = scratch
+    let mut_total = total
+    let mut_kv_bytes = kv_bytes
+    let mut_state_bytes = state_bytes
+    let mut_context_exceeded = context_limit_exceeded
+    let mut_options = reduction_options
+    let auto_reduced = false
+    let mut_incomplete = incomplete
+
+    if blocked0 && !context_limit_exceeded && geometry_known {
+        mut_context = std.num.min(context, 2048)
+        mut_kv_type = "q8_0"
+        mut_slots = 1
+        mut_checkpoint = 0
+        mut_prompt_cache = 64 * 1048576
+        mut_scratch = std.num.min(scratch, 64 * 1048576)
+        mut_kv_bytes = if kv_for(model, mut_context, mut_slots, mut_kv_type) is .Some(v) { v } else { 0 }
+        mut_state_bytes = model.recurrent_bytes_per_slot * mut_slots
+        mut_total = total_bytes(model, projector, mut_kv_bytes, mut_state_bytes, mut_checkpoint, mut_prompt_cache, runtime, mut_scratch)
+        auto_reduced = true
+        mut_options = []
+        warnings.push("Automatically applied compact settings (context, q8_0 KV, one slot, lower reserves) to reduce resource use.")
+        mut_context_exceeded = model.context_limit != 0 && mut_context > model.context_limit
+        mut_blocked = mut_total > (memory_gib * GIB).to_u64() || mut_context_exceeded
+    }
+    if model.context_limit != 0 && mut_context > model.context_limit {
+        warnings.push("Requested context exceeds model metadata. No automatic RoPE scaling or truncation is applied.")
+    }
+    if mobile && mut_slots > 1 {
+        warnings.push("Mobile concurrency multiplies KV/state; one slot is normally preferable.")
+    }
+    if mut_kv_type != "f16" {
+        warnings.push("Quantized KV changes numerics: approval requires a quality comparison against f16.")
+    }
+    if model.capabilities.contains("vision") && !opts.vision {
+        warnings.push("Text-only plan excludes the vision projector; image requests need a vision-capable backend.")
+    }
+    if model.experts > 0 {
+        warnings.push("MoE model: inactive experts can be streamed from storage; quality and speed must be measured.")
+    }
+    if opts.vision && projector == 0 {
+        warnings.push("Matching vision-projector size unavailable; vision fit cannot be certified.")
+        mut_incomplete = true
+    }
+    if mut_blocked {
+        warnings.push("Does not fit this budget. mmap/offload is not model compression and can be very slow.")
+    }
+    let batch: u64 = if mobile { 256 } else { 512 }
+    let ubatch: u64 = if mobile { 128 } else { 256 }
+    let flags: Vec<str> = [
+        "--ctx-size", std.text.show(mut_context * mut_slots),
+        "--parallel", std.text.show(mut_slots),
+        "--threads", std.text.show(opts.threads),
+        "--threads-batch", std.text.show(opts.threads),
+        "--batch-size", std.text.show(batch),
+        "--ubatch-size", std.text.show(ubatch),
+        "--cache-type-k", mut_kv_type.clone(),
+        "--cache-type-v", mut_kv_type.clone(),
+        "--poll", "0",
+        "--cache-ram", "256",
+        "--cache-reuse", "256",
+        "--ctx-checkpoints", "4",
+        "--offline",
+    ]
+    if opts.draft_model is .Some(draft) {
+        flags.push("--model-draft")
+        flags.push(draft.clone())
+        flags.push("--draft")
+        flags.push(std.text.show(if opts.draft_tokens > 0 { opts.draft_tokens } else { 4 }))
+    }
+    if !mobile {
+        flags.push("--flash-attn")
+        flags.push("on")
+        flags.push("--n-gpu-layers")
+        flags.push("auto")
+    }
+    warnings.push("Engine architecture/kernel support and peak memory must be checked on the actual device.")
+
+    let lower_bounds: Vec<LowerBound> = []
+    if model.parameters > 0 {
+        for bits in [16u64, 8, 4, 3, 2] {
+            lower_bounds.push(LowerBound {
+                bits: bits,
+                gib: round3(model.parameters.to_f64() * bits.to_f64() / 8.0 / GIB),
+            })
+        }
+    }
+    let status = if mut_blocked { "blocked" } else if mut_incomplete { "needs_measurement" } else { "estimated_fit" }
+    let kv_gib: Option<f64> = if geometry_known { .Some(round3(mut_kv_bytes.to_f64() / GIB)) } else { .None }
+    let runtime_gib = runtime.to_f64() / GIB
+    let prompt_gib = mut_prompt_cache.to_f64() / GIB
+    let scratch_gib = mut_scratch.to_f64() / GIB
+    let memory = MemoryBreakdown {
+        existing_weights_gib: round3(model.weights_bytes.to_f64() / GIB),
+        projector_gib: round3(projector.to_f64() / GIB),
+        kv_gib: kv_gib,
+        recurrent_state_gib: round3(mut_state_bytes.to_f64() / GIB),
+        runtime_reserve_gib: runtime_gib,
+        checkpoint_reserve_gib: round3(mut_checkpoint.to_f64() / GIB),
+        prompt_cache_limit_gib: prompt_gib,
+        scratch_reserve_gib: scratch_gib,
+        total_estimate_gib: round3(mut_total.to_f64() / GIB),
+    }
+    let mobile_runtimes: Vec<str> = if mobile {
+        [
+            "llama.cpp Android/Termux",
+            "MLC LLM Android/iOS (requires supported model conversion/compilation)",
+        ]
+    } else {
+        []
+    }
+    let draft_tokens_out = if opts.draft_model is .Some(_) { opts.draft_tokens } else { 0 }
+    let quality_gate_required = mut_kv_type != "f16"
+    InferencePlan {
+        model_id: model.model_id.clone(),
+        target: opts.target.clone(),
+        memory_gib: memory_gib,
+        context_per_slot: mut_context,
+        slots: mut_slots,
+        kv_type: mut_kv_type,
+        status: status,
+        memory: memory,
+        lower_bounds: lower_bounds,
+        llama_cpp_flags: flags,
+        ollama_options: OllamaPlanOptions { num_ctx: mut_context, num_batch: batch, num_thread: opts.threads },
+        changes_weights: false,
+        changes_thinking: false,
+        changes_sampling: false,
+        draft_model: opts.draft_model.clone(),
+        draft_tokens: draft_tokens_out,
+        quality_gate_required: quality_gate_required,
+        warnings: warnings,
+        reduction_options: mut_options,
+        auto_reduced: auto_reduced,
+        mobile_runtimes: mobile_runtimes,
+    }
+}
+
+fn has_incomplete(warnings: Vec<str>) -> bool {
+    for w in warnings {
+        if w.contains("incomplete") || w.contains("Unknown recurrent") { return true }
+    }
+    false
+}
