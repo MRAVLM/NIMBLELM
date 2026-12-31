@@ -49,3 +49,6 @@ docs/optimization-batch-*.json
 *.rlib
 *.rmeta
 *.whl
+
+# Blood compiler store
+blood/.blood/

@@ -1,0 +1,41 @@
+namespace nimblelm
+
+test "normalizes Arabic forms and spaces" {
+    let out = normalize_persian("  كتاب   دنيا  ")
+    assert out == "کتاب دنیا"
+    assert normalize_persian("") == ""
+    assert normalize_persian("٠١٢٣٤٥٦٧٨٩") == "۰۱۲۳۴۵۶۷۸۹"
+}
+
+test "cleans foreign glyphs only when one is present" {
+    assert clean_generated_text("سلام 世界 دنیا") == "سلام دنیا"
+    assert clean_generated_text("hello  world") == "hello  world"
+    assert clean_generated_text("") == ""
+}
+
+test "persian detection and stats match the Rust core" {
+    assert has_persian("سلام")
+    assert !has_persian("hello")
+    let s = char_stats("سلام hello 123")
+    assert s.chars == 14
+    assert s.words == 3
+    assert s.persian_chars == 4
+    assert s.latin_chars == 5
+    assert s.has_rtl
+    assert has_rtl("سلام")
+    assert !has_rtl("hello")
+}
+
+test "detects scripts strongest first and breaks ties by name" {
+    let out = detect_scripts("سلام دنيا hello")
+    assert out.len() == 1
+    assert out[0] == "arabic"
+    assert detect_scripts("hello only").len() == 0
+    let mixed = detect_scripts("αααα سلام")
+    assert mixed.len() == 2
+    assert mixed[0] == "greek"
+    assert mixed[1] == "arabic"
+    let tie = detect_scripts("αا")
+    assert tie[0] == "greek"
+    assert tie[1] == "arabic"
+}

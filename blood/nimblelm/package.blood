@@ -1,0 +1,8 @@
+Package {
+    name: "nimblelm"
+    caps: []
+    batches: [
+        Batch { name: "tests", marks: [.Test, .Leaf], include: ["nimblelm/src/*_tests.blood"] }
+        Batch { name: "nimblelm", include: ["nimblelm/src/*.blood"] }
+    ]
+}

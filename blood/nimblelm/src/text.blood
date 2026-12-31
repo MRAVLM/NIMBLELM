@@ -1,0 +1,194 @@
+namespace nimblelm
+
+// Persian text hot paths ported from rust/nimblelm-core/src/text.rs.
+// Pure Blood, caps: []: no C, no FFI, no Python.
+
+@derive(Copy)
+pub struct CharStats {
+    pub chars: u64
+    pub words: u64
+    pub persian_chars: u64
+    pub latin_chars: u64
+    pub has_rtl: bool
+}
+
+priv fn map_persian_char(c: u32) -> u32 {
+    if c == 0x0643 { return 0x06A9 } // ك -> ک
+    if c == 0x064A { return 0x06CC } // ي -> ی
+    if c >= 0x0660 && c <= 0x0669 { return c + 0x90 } // ٠..٩ -> ۰..۹
+    c
+}
+
+/// Translate Arabic characters, collapse whitespace and trim.
+/// NFC composition is not applied; precomposed Persian input matches the Rust core.
+pub fn normalize_persian(text: str) -> str {
+    let out = std.text.with_capacity(text.len())
+    let pending = false
+    for c in text.chars() {
+        let mapped = std.text.Char(map_persian_char(c))
+        if std.text.is_whitespace(mapped) {
+            if out.len() > 0 { pending = true }
+        } else {
+            if pending {
+                out.push(" ")
+                pending = false
+            }
+            out.push_char(mapped)
+        }
+    }
+    out
+}
+
+pub fn is_persian_char(c: std.text.Char) -> bool { c >= 0x0600 && c <= 0x06FF }
+
+/// True when any character is in the Arabic/Persian block (U+0600..=U+06FF).
+pub fn has_persian(text: str) -> bool {
+    for c in text.chars() {
+        if is_persian_char(c) { return true }
+    }
+    false
+}
+
+pub fn char_stats(text: str) -> CharStats {
+    let chars: u64 = 0
+    let persian_chars: u64 = 0
+    let latin_chars: u64 = 0
+    for c in text.chars() {
+        chars += 1
+        if is_persian_char(c) {
+            persian_chars += 1
+        } else if (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) {
+            latin_chars += 1
+        }
+    }
+    let words: u64 = 0
+    let in_word = false
+    for c in text.chars() {
+        if std.text.is_whitespace(c) {
+            in_word = false
+        } else {
+            if !in_word { words += 1 }
+            in_word = true
+        }
+    }
+    CharStats {
+        chars: chars,
+        words: words,
+        persian_chars: persian_chars,
+        latin_chars: latin_chars,
+        has_rtl: persian_chars > 0,
+    }
+}
+
+/// Any right-to-left script used by Persian, Arabic or Hebrew text.
+pub fn has_rtl(text: str) -> bool {
+    for c in text.chars() {
+        if (c >= 0x0590 && c <= 0x05FF) || (c >= 0x0600 && c <= 0x06FF)
+            || (c >= 0x0750 && c <= 0x077F) || (c >= 0x08A0 && c <= 0x08FF) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_foreign_script(c: std.text.Char) -> bool {
+    (c >= 0x3400 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF)
+        || (c >= 0x3040 && c <= 0x30FF) || (c >= 0xAC00 && c <= 0xD7AF)
+        || (c >= 0x0400 && c <= 0x04FF)
+}
+
+/// Remove foreign-script glyphs the small model leaks into answers, then
+/// collapse runs of ASCII spaces (only when a glyph was removed).
+pub fn clean_generated_text(text: str) -> str {
+    if text.is_empty() { return text.clone() }
+    let has_foreign = for c in text.chars() {
+        if is_foreign_script(c) { break true }
+    } else { false }
+    if !has_foreign { return text.clone() }
+    let out = std.text.with_capacity(text.len())
+    let last_space = false
+    for c in text.chars() {
+        if is_foreign_script(c) { continue }
+        if c == 32 {
+            if last_space { continue }
+            last_space = true
+        } else {
+            last_space = false
+        }
+        out.push_char(c)
+    }
+    out
+}
+
+const SCRIPT_NAMES: [str; 26] = [
+    "arabic", "hebrew", "cyrillic", "greek", "devanagari", "bengali",
+    "tamil", "telugu", "kannada", "malayalam", "gujarati", "gurmukhi",
+    "thai", "lao", "khmer", "myanmar", "georgian", "armenian",
+    "ethiopic", "mongolian", "tibetan", "sinhala", "han",
+    "hiragana", "katakana", "hangul",
+]
+
+priv fn in_range(cp: u32, lo: u32, hi: u32) -> bool { cp >= lo && cp <= hi }
+
+priv fn script_index(cp: u32) -> Option<u64> {
+    if in_range(cp, 0x0600, 0x06FF) || in_range(cp, 0x0750, 0x077F)
+        || in_range(cp, 0x08A0, 0x08FF) || in_range(cp, 0xFB50, 0xFDFF)
+        || in_range(cp, 0xFE70, 0xFEFF) { return .Some(0) }
+    if in_range(cp, 0x0590, 0x05FF) { return .Some(1) }
+    if in_range(cp, 0x0400, 0x04FF) || in_range(cp, 0x0500, 0x052F) { return .Some(2) }
+    if in_range(cp, 0x0370, 0x03FF) || in_range(cp, 0x1F00, 0x1FFF) { return .Some(3) }
+    if in_range(cp, 0x0900, 0x097F) { return .Some(4) }
+    if in_range(cp, 0x0980, 0x09FF) { return .Some(5) }
+    if in_range(cp, 0x0B80, 0x0BFF) { return .Some(6) }
+    if in_range(cp, 0x0C00, 0x0C7F) { return .Some(7) }
+    if in_range(cp, 0x0C80, 0x0CFF) { return .Some(8) }
+    if in_range(cp, 0x0D00, 0x0D7F) { return .Some(9) }
+    if in_range(cp, 0x0A80, 0x0AFF) { return .Some(10) }
+    if in_range(cp, 0x0A00, 0x0A7F) { return .Some(11) }
+    if in_range(cp, 0x0E00, 0x0E7F) { return .Some(12) }
+    if in_range(cp, 0x0E80, 0x0EFF) { return .Some(13) }
+    if in_range(cp, 0x1780, 0x17FF) { return .Some(14) }
+    if in_range(cp, 0x1000, 0x109F) { return .Some(15) }
+    if in_range(cp, 0x10A0, 0x10FF) { return .Some(16) }
+    if in_range(cp, 0x0530, 0x058F) { return .Some(17) }
+    if in_range(cp, 0x1200, 0x137F) { return .Some(18) }
+    if in_range(cp, 0x1800, 0x18AF) { return .Some(19) }
+    if in_range(cp, 0x0F00, 0x0FFF) { return .Some(20) }
+    if in_range(cp, 0x0D80, 0x0DFF) { return .Some(21) }
+    if in_range(cp, 0x3400, 0x9FFF) || in_range(cp, 0xF900, 0xFAFF) { return .Some(22) }
+    if in_range(cp, 0x3040, 0x309F) { return .Some(23) }
+    if in_range(cp, 0x30A0, 0x30FF) { return .Some(24) }
+    if in_range(cp, 0xAC00, 0xD7AF) || in_range(cp, 0x1100, 0x11FF) { return .Some(25) }
+    .None
+}
+
+priv fn name_greater(a: str, b: str) -> bool {
+    match std.text.cmp(a, b) {
+        .Greater => true
+        _ => false
+    }
+}
+
+/// Non-Latin scripts present in `text`, strongest (most characters) first.
+pub fn detect_scripts(text: str) -> Vec<str> {
+    let counts: [u64; 26] = [0; 26]
+    for c in text.chars() {
+        if script_index(c) is .Some(i) { counts[i] += 1 }
+    }
+    let used: [bool; 26] = [false; 26]
+    let out: Vec<str> = []
+    while true {
+        let best: u64 = 26
+        for i in 0u64..26 {
+            if used[i] || counts[i] == 0 { continue }
+            if best == 26 || counts[i] > counts[best]
+                || (counts[i] == counts[best] && name_greater(SCRIPT_NAMES[i], SCRIPT_NAMES[best])) {
+                best = i
+            }
+        }
+        if best == 26 { break }
+        used[best] = true
+        out.push(SCRIPT_NAMES[best].clone())
+    }
+    out
+}
