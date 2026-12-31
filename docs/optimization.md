@@ -67,3 +67,13 @@ Benchmark on the current CI container (2 CPU cores, 4 GiB RAM, no GPU,
   auto-reduced but blocked because the weights alone exceed the budget.
 - Full Python suite: 229 passed.
 - Rust core: cargo fmt clean, clippy clean, cargo test 6 passed.
+
+Benchmark refresh (2026-12-31, CI container: 2 CPU cores, 4 GiB RAM, no GPU):
+
+- Python suite: 229 passed.
+- Rust core: cargo fmt clean, clippy -D warnings clean, cargo test 6 passed.
+- Blood package: check ok, lint 0 findings, 10 Blood tests passed in 1.31 s (VM engine).
+- `scripts/bench_rust_core.py`: `clean_generated_text` 6.67 us Python vs 2.14 us
+  Rust (3.12x); SSE relay 64 tokens 573.87 us Python vs 113.38 us Rust (5.06x).
+- `scripts/measure_optimize.py`: `qwen3-1.7b` -> Q4_K_M, ctx 2048, threads 1,
+  batch 128, ubatch 128, KV q8_0 (CPU-only container).

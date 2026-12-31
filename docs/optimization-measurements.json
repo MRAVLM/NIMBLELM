@@ -5,14 +5,14 @@
     "cpu_model": "unknown",
     "cpu_cores": 2,
     "ram_total_gb": 4.0,
-    "ram_available_gb": 3.93,
+    "ram_available_gb": 3.92,
     "gpu_model": null,
     "vram_total_gb": null,
     "vram_available_gb": null,
     "backends": [
       "cpu"
     ],
-    "disk_free_gb": 7.93,
+    "disk_free_gb": 6.11,
     "cpu_physical_cores": 1
   },
   "optimize_config": {
