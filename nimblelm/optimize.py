@@ -24,6 +24,7 @@ class OptimConfig:
     threads: int
     prefill_threads: int
     physical_batch: int
+    ubatch: int
     paged_kv: bool
     chunked_prefill: bool
     prefix_cache: bool
@@ -97,8 +98,13 @@ def optimize(model_id: str, hw: HardwareProfile) -> OptimConfig:
         physical_batch = 256
     else:
         physical_batch = 128
-    kv_quant = "q8_0" if (gpu or ram < 16.0) else "f16"
-    notes.append(f"threads={threads} (decode={decode_threads}, prefill={prefill_threads}), physical_batch={physical_batch}, ctx={ctx}")
+    ubatch = max(128, physical_batch // 2)
+    # Prefer f16 KV for quality when memory allows; quantize only on tight budgets.
+    kv_quant = "f16" if ((gpu and (hw.vram_available_gb or 0.0) >= 6.0) or ram >= 16.0) else "q8_0"
+    notes.append(
+        f"threads={threads} (decode={decode_threads}, prefill={prefill_threads}), "
+        f"physical_batch={physical_batch}, ubatch={ubatch}, ctx={ctx}"
+    )
     notes.append(f"KV cache {kv_quant} (quantized only when capacity helps)")
     notes.append("prefix cache enabled for the repeated system prompt")
     notes.append("speculative decoding stays off until a compatible draft and a measured gain are available")
@@ -111,6 +117,7 @@ def optimize(model_id: str, hw: HardwareProfile) -> OptimConfig:
         threads=decode_threads,
         prefill_threads=prefill_threads,
         physical_batch=physical_batch,
+        ubatch=ubatch,
         paged_kv=True,
         chunked_prefill=ctx >= 8192,
         prefix_cache=True,
@@ -140,7 +147,7 @@ def to_llama_cpp_flags(cfg: OptimConfig) -> list[str]:
         "--batch-size",
         str(cfg.physical_batch),
         "--ubatch-size",
-        str(cfg.physical_batch),
+        str(cfg.ubatch),
         "--parallel",
         "1",
         "--n-gpu-layers",

@@ -1,48 +1,44 @@
 {
-  "rust_available": true,
-  "numpy_available": true,
   "hardware": {
     "os": "Linux",
     "arch": "x86_64",
-    "cpu_model": "Intel(R) Core(TM) i5-6198DU CPU @ 2.30GHz",
-    "cpu_cores": 4,
-    "ram_total_gb": 18.9,
-    "ram_available_gb": 13.31,
+    "cpu_model": "unknown",
+    "cpu_cores": 2,
+    "ram_total_gb": 4.0,
+    "ram_available_gb": 3.93,
     "gpu_model": null,
     "vram_total_gb": null,
     "vram_available_gb": null,
     "backends": [
       "cpu"
     ],
-    "disk_free_gb": 1304.06
-  },
-  "primitives_us_per_call_n1024": {
-    "softmax": 57.75,
-    "dot": 38.38,
-    "norm": 15.39,
-    "scale": 45.2,
-    "argmax": 14.14
+    "disk_free_gb": 7.93,
+    "cpu_physical_cores": 1
   },
   "optimize_config": {
-    "model": "qwen3-1.7b",
+    "model_id": "qwen3-1.7b",
     "quant": "Q4_K_M",
     "kv_quant": "q8_0",
     "ctx": 2048,
-    "threads": 4,
-    "physical_batch": 512,
+    "threads": 1,
+    "prefill_threads": 1,
+    "physical_batch": 128,
+    "ubatch": 128,
     "paged_kv": true,
     "chunked_prefill": false,
     "prefix_cache": true,
     "speculative": false,
+    "n_gpu_layers": 0,
+    "flash_attn": true,
+    "cache_reuse": 256,
+    "ctx_checkpoints": 4,
+    "cpu_moe": false,
     "notes": [
-      "selected Q4_K_M (fits RAM, 1.33GB)",
-      "KV cache quantized to q8_0 (capacity-constrained)",
-      "threads=4, physical_batch=512, ctx=2048",
-      "paged KV enabled; chunked prefill=False, prefix cache=True",
-      "speculative decoding disabled (measure first; avoid on recurrent models)"
+      "Q4_K_M fits at 2048 context",
+      "threads=1 (decode=1, prefill=1), physical_batch=128, ubatch=128, ctx=2048",
+      "KV cache q8_0 (quantized only when capacity helps)",
+      "prefix cache enabled for the repeated system prompt",
+      "speculative decoding stays off until a compatible draft and a measured gain are available"
     ]
-  },
-  "softmax_sum": 1.0,
-  "dot_value": 71477.9648,
-  "argmax_value": 666
+  }
 }

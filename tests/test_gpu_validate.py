@@ -72,3 +72,20 @@ def test_optimize_moe_enables_cpu_moe():
     flags = to_llama_cpp_flags(cfg)
     assert "--cpu-moe" in flags
     assert cfg.cpu_moe is True
+
+
+def test_optimize_uses_smaller_ubatch_and_keeps_f16_kv_when_memory_allows():
+    hw = _gpu_profile()
+    cfg = optimize("qwen3-4b", hw)
+    flags = to_llama_cpp_flags(cfg)
+    assert cfg.ubatch <= cfg.physical_batch
+    assert flags[flags.index("--ubatch-size") + 1] == str(cfg.ubatch)
+    assert cfg.kv_quant == "f16"
+
+
+def test_optimize_quantizes_kv_on_tight_memory():
+    hw = _gpu_profile()
+    hw.vram_available_gb = 3.0
+    hw.ram_available_gb = 4.0
+    cfg = optimize("qwen3-4b", hw)
+    assert cfg.kv_quant == "q8_0"

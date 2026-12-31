@@ -50,3 +50,20 @@ Rust core, same process A/B against the Python reference):
 Speculative decoding:
 - Draft selection lives in `configs/speculative.yaml`.
 - Enable only after a local benchmark shows a real gain.
+
+The optimizer now uses a smaller `--ubatch-size` than `--batch-size` to lower
+peak memory, keeps f16 KV when memory allows, and quantizes KV only on tight
+budgets. `--cpu-moe` is added for MoE model ids.
+
+Benchmark on the current CI container (2 CPU cores, 4 GiB RAM, no GPU,
+2026-12-31):
+
+- `scripts/measure_optimize.py`: `qwen3-1.7b` -> Q4_K_M, ctx 2048, threads 1,
+  batch 128, ubatch 128, KV q8_0. Output: `docs/optimization-measurements.json`.
+- `scripts/bench_rust_core.py`: `clean_generated_text` 7.02 us Python vs
+  1.91 us Rust (3.69x); SSE relay 582.99 us Python vs 117.97 us Rust (4.94x).
+- `plan` for a 4B Qwen3 profile (2.4 GB weights): baseline 3.938 GiB
+  (estimated_fit), compact 3.347 GiB (estimated_fit), minimal budget 2 GiB ->
+  auto-reduced but blocked because the weights alone exceed the budget.
+- Full Python suite: 229 passed.
+- Rust core: cargo fmt clean, clippy clean, cargo test 6 passed.
